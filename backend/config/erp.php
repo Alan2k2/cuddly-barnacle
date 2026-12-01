@@ -11,6 +11,18 @@ $type = static fn (string $module, string $label, string $prefix, array $fields,
     'module' => $module, 'label' => $label, 'prefix' => $prefix, 'fields' => $fields,
 ] + $rules;
 
+$postingAccounts = [
+    '1000 Cash',
+    '1100 Accounts Receivable',
+    '1200 Inventory',
+    '1500 Fixed Assets',
+    '2000 Accounts Payable',
+    '3000 Owner Equity',
+    '4000 Sales Revenue',
+    '5000 Cost of Goods Sold',
+    '6000 Operating Expenses',
+];
+
 $stock = [
     'sku' => ['label' => 'Item SKU', 'type' => 'code', 'required' => true],
     'warehouse' => ['label' => 'Warehouse code', 'type' => 'code', 'required' => true],
@@ -18,6 +30,9 @@ $stock = [
 ];
 
 return [
+    'workspace_name' => env('ERP_WORKSPACE_NAME', 'Atlas ERP'),
+    'profile' => env('ERP_INDUSTRY_PROFILE', 'all'),
+    'profiles' => json_decode(file_get_contents(__DIR__.'/../resources/erp/profiles.json'), true, flags: JSON_THROW_ON_ERROR),
     'workspace_key' => env('ERP_WORKSPACE_KEY'),
     'origin' => env('ERP_WEB_ORIGIN'),
     'types' => [
@@ -36,6 +51,12 @@ return [
             'reference' => $field('Payment reference'),
         ], ['accounts' => ['1000 Cash', '1100 Accounts Receivable'],
             'quantity_limit' => ['invoice', 'amount_cents', 'amount_cents']]),
+        'journal-voucher' => $type('Finance', 'Journal Voucher', 'JV', [
+            'debit_account' => $choice('Debit account', $postingAccounts),
+            'credit_account' => $choice('Credit account', $postingAccounts),
+            'amount_cents' => $field('Amount (cents)', 'integer'),
+            'reason' => $field('Posting reason'),
+        ], ['account_fields' => ['debit_account', 'credit_account']]),
         'journal' => ['module' => 'Finance', 'label' => 'Journal Memo', 'prefix' => 'JRN', 'fields' => $reference],
         'material-request' => ['module' => 'Inventory', 'label' => 'Material Request', 'prefix' => 'MAT', 'fields' => $reference],
         'lead' => $type('CRM', 'Lead', 'LEAD', [

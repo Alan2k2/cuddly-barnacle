@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\Document;
 use Illuminate\Support\Facades\DB;
 
-class DocumentLinks
+class DocumentLinks implements DocumentPosting
 {
     public function submit(Document $document, array $definition): void
     {
@@ -78,7 +78,7 @@ class DocumentLinks
         DB::table('document_links')->insert(array_values($links));
     }
 
-    public function guardCancellation(Document $document): void
+    public function cancel(Document $document): void
     {
         $dependent = DB::table('document_links')
             ->join('documents', 'documents.id', '=', 'document_links.source_id')

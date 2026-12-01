@@ -25,6 +25,8 @@ services:
       DB_USERNAME: atlas
       DB_PASSWORD: ${ATLAS_DB_PASSWORD}
       ERP_WORKSPACE_KEY: ${ERP_WORKSPACE_KEY:?Set ERP_WORKSPACE_KEY in .env}
+      ERP_WORKSPACE_NAME: ${ERP_WORKSPACE_NAME:-Atlas ERP}
+      ERP_INDUSTRY_PROFILE: ${ERP_INDUSTRY_PROFILE:-all}
       ERP_WEB_ORIGIN: http://localhost:5173
       CACHE_STORE: array
       SESSION_DRIVER: array
@@ -34,7 +36,7 @@ services:
       timeout: 5s
       retries: 20
     ports:
-      - "127.0.0.1:3001:80"
+      - "127.0.0.1:${ATLAS_API_PORT:-3001}:80"
     depends_on:
       db:
         condition: service_healthy

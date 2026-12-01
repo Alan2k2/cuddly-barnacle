@@ -5,9 +5,9 @@ namespace App\Services;
 use App\Models\Document;
 use Illuminate\Support\Facades\DB;
 
-class StockPosting
+class StockPosting implements DocumentPosting
 {
-    public function submit(Document $document): void
+    public function submit(Document $document, array $definition): void
     {
         $data = $document->custom_data;
 

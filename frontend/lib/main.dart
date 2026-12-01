@@ -77,6 +77,8 @@ class _WorkspaceState extends State<Workspace> {
   final accessKey = TextEditingController();
   Api? api;
   Json types = {};
+  String workspaceName = 'Atlas ERP';
+  List<String> featuredModules = [];
   List<dynamic> rows = [];
   String? section;
   String? error;
@@ -85,6 +87,8 @@ class _WorkspaceState extends State<Workspace> {
   bool busy = false;
   bool get ledger => section == 'ledger';
   bool get stock => section == 'stock-balances';
+  bool get trialBalance => section == 'trial-balance';
+  Json? balanceTotals;
 
   @override
   void dispose() {
@@ -110,6 +114,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<Json> fetch(Api client, String? type, int page) {
+    if (type == 'trial-balance') return client.request('GET', 'trial-balance');
     if (type == 'ledger' || type == 'stock-balances') {
       return client.request('GET', '$type?page=$page');
     }
@@ -123,8 +128,9 @@ class _WorkspaceState extends State<Workspace> {
     setState(() {
       section = type;
       rows = data['data'] as List<dynamic>;
-      page = data['current_page'] as int;
-      lastPage = data['last_page'] as int;
+      page = data['current_page'] as int? ?? 1;
+      lastPage = data['last_page'] as int? ?? 1;
+      balanceTotals = type == 'trial-balance' ? data : null;
     });
   }
 
@@ -148,12 +154,16 @@ class _WorkspaceState extends State<Workspace> {
       throw Exception('Enter the workspace access key.');
     final client = Api(base, accessKey.text.trim());
     final catalog = await client.request('GET', 'types');
+    final workspace = await client.request('GET', 'workspace');
     final data = await fetch(client, null, 1);
     if (!mounted) return;
     accessKey.clear();
     setState(() {
       api = client;
       types = catalog;
+      workspaceName = workspace['name'] as String;
+      featuredModules = (workspace['profile']['modules'] as List)
+          .cast<String>();
     });
     showRows(data, null);
   });
@@ -216,17 +226,21 @@ class _WorkspaceState extends State<Workspace> {
     });
   }
 
-  Widget brand() => const Row(
+  Widget brand() => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(Icons.layers_rounded, color: Color(0xffa8e1c4), size: 30),
-      SizedBox(width: 10),
-      Text(
-        'Atlas ERP',
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w700,
-          fontSize: 22,
+      const Icon(Icons.layers_rounded, color: Color(0xffa8e1c4), size: 30),
+      const SizedBox(width: 10),
+      Flexible(
+        child: Text(
+          workspaceName,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: 22,
+          ),
         ),
       ),
     ],
@@ -238,7 +252,11 @@ class _WorkspaceState extends State<Workspace> {
       final module = type.value['module'] as String;
       groups.putIfAbsent(module, () => []).add(type);
     }
-    return groups;
+    return {
+      for (final module in featuredModules)
+        if (groups.containsKey(module)) module: groups[module]!,
+      ...groups,
+    };
   }
 
   Widget navigation({required bool drawer}) => Material(
@@ -258,6 +276,7 @@ class _WorkspaceState extends State<Workspace> {
           Icons.account_balance_outlined,
           drawer,
         ),
+        navItem('trial-balance', 'Trial balance', Icons.balance, drawer),
         navItem(
           'stock-balances',
           'Stock balances',
@@ -395,10 +414,11 @@ class _WorkspaceState extends State<Workspace> {
     final label = switch (section) {
       'ledger' => 'General ledger',
       'stock-balances' => 'Stock balances',
+      'trial-balance' => 'Trial balance',
       _ => types[section]?['label'] ?? 'All documents',
     };
     return Scaffold(
-      appBar: wide ? null : AppBar(title: const Text('Atlas ERP')),
+      appBar: wide ? null : AppBar(title: Text(workspaceName)),
       drawer: wide ? null : Drawer(child: navigation(drawer: true)),
       body: Row(
         children: [
@@ -425,7 +445,10 @@ class _WorkspaceState extends State<Workspace> {
                               label,
                               style: Theme.of(context).textTheme.headlineMedium,
                             ),
-                            if (!ledger && !stock && section != null)
+                            if (!ledger &&
+                                !stock &&
+                                !trialBalance &&
+                                section != null)
                               FilledButton.icon(
                                 onPressed: busy
                                     ? null
@@ -453,13 +476,21 @@ class _WorkspaceState extends State<Workspace> {
                         ),
                         const SizedBox(height: 18),
                         if (error != null) errorMessage(),
+                        if (balanceTotals != null)
+                          Card(
+                            child: ListTile(
+                              title: const Text('Total'),
+                              subtitle: Text(balanceText(balanceTotals!)),
+                            ),
+                          ),
                         Card(
                           clipBehavior: Clip.antiAlias,
                           child: rows.isEmpty
                               ? Padding(
                                   padding: const EdgeInsets.all(28),
                                   child: Text(switch (section) {
-                                    'ledger' => 'No ledger entries yet.',
+                                    'ledger' ||
+                                    'trial-balance' => 'No ledger entries yet.',
                                     'stock-balances' =>
                                       'No warehouse balances yet.',
                                     _ =>
@@ -472,6 +503,14 @@ class _WorkspaceState extends State<Workspace> {
                                       if (i > 0) const Divider(height: 1),
                                       switch (section) {
                                         'ledger' => ledgerRow(rows[i] as Json),
+                                        'trial-balance' => ListTile(
+                                          title: Text(
+                                            rows[i]['account'] as String,
+                                          ),
+                                          subtitle: Text(
+                                            balanceText(rows[i] as Json),
+                                          ),
+                                        ),
                                         'stock-balances' => stockRow(
                                           rows[i] as Json,
                                         ),
@@ -520,10 +559,15 @@ class _WorkspaceState extends State<Workspace> {
     trailing: Text('${item['quantity']} on hand'),
   );
 
+  String money(int cents) =>
+      '${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';
+
+  String balanceText(Json row) =>
+      'Debit ${money(row['debit_cents'] as int)}   ·   Credit ${money(row['credit_cents'] as int)}';
+
   Widget ledgerRow(Json item) {
     final cents = item['amount_cents'] as int;
-    final amount =
-        '${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';
+    final amount = money(cents);
     return ListTile(
       title: Text(item['account'] as String),
       subtitle: Text(

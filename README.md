@@ -6,7 +6,7 @@ Atlas ERP is a Laravel 13 and MySQL 8 application with a Flutter web workspace. 
 
 | Module | Available workflows |
 | --- | --- |
-| Finance and sales | Sales invoices, partial customer payments with overpayment protection, general ledger, and posting reversals. |
+| Finance and sales | Sales invoices, partial customer payments with overpayment protection, journal vouchers, general ledger, a trial balance, and posting reversals. |
 | CRM and sales planning | Lead → opportunity → quotation → sales order. |
 | Procurement and inventory | Single-item purchase orders, partial receipts, warehouse balances, stock issues, and reversals. |
 | Manufacturing | Single-component bill of materials → work order → production runs with planned-quantity limits. |
@@ -25,20 +25,33 @@ Drafts are editable. Submission assigns linked records an immutable lifecycle an
 
 Current limits include a single workspace key, whole-unit inventory, two-decimal currency amounts, and a shared chart of accounts. CRM sales orders and invoices are separate. Manufacturing records track output without issuing components or valuing stock. POS supports individual cash sale postings without cart checkout or shift reconciliation. Payroll, tax, depreciation, inventory valuation, multi-company access controls, and specialized regulatory workflows remain outside the current implementation. Use synthetic data, especially for employee and patient references.
 
-## Run locally
+## Installation wizard
 
-1. Copy `.env.example` to `.env`. Generate an application key with `printf 'base64:'; openssl rand -base64 32`. Generate distinct random values for the other three settings with `openssl rand -hex 32`.
-2. Run `docker compose up --build` from the repository root. It starts MySQL, migrates the database, and serves the API on port 3001. `curl -fsS http://127.0.0.1:3001/up` checks the API process.
-3. With Flutter 3.44.0, run `flutter pub get` in `frontend`, then run `flutter run -d chrome --web-port=5173 --dart-define=ERP_API_URL=http://localhost:3001`. Connect using the workspace key you configured.
-4. Open **Sales**, create an invoice draft, submit it, and inspect **General ledger**. Cancel the invoice to see its reversals and create an amendment from the original.
-5. Under **Procurement**, open **Purchase Order**, create and submit a purchase order with an item SKU, warehouse code, and quantity. Open **Purchase Receipt** and submit a receipt against the order number. Check **Stock balances**, then submit a **Stock Issue** to reduce the warehouse balance.
+From the repository root, run this with Python 3 and Docker Compose v2 installed:
+
+```bash
+python3 scripts/install.py
+```
+
+Choose an industry preset, workspace name, and local API port. Presets move the relevant modules to the top of the workspace and leave every module accessible. The installer generates credentials in a private local `.env` file, starts MySQL and Laravel, runs migrations, and checks authenticated API and database access. Rerunning with the same file preserves its settings and credentials.
+
+To start the browser workspace as part of setup, install Flutter 3.44.0 and run `python3 scripts/install.py --web`. Open the address printed by the installer and sign in using `ERP_WORKSPACE_KEY` from your local `.env`. For unattended setup, run `python3 scripts/install.py --yes --profile manufacturing --workspace "Factory ERP"`. The installer also accepts `--port` and `--env-file` for local installations.
+
+- Under **Sales**, submit an invoice and check **General ledger** or **Trial balance**. Cancelling the invoice adds reversing entries.
+- Under **Procurement**, submit a purchase order and a receipt against its order number. Check **Stock balances**, then use **Stock Issue** to reduce the quantity on hand.
+
+## Architecture
+
+The API controller translates requests into lifecycle operations. The catalog owns document and profile metadata. Input validation normalizes fields before the lifecycle service writes anything. The lifecycle handles transitions and transaction boundaries. Document links, warehouse stock, and financial ledger postings implement the same posting interface. Laravel's service provider registers them, so an additional posting handler can plug in without adding module-specific branches to the controller or lifecycle service.
+
+The trial balance shows lifetime net debit or credit by account, including reversals. Journal vouchers post an equal debit and credit to two distinct accounts from the built-in chart.
 
 ## Verify
 
-- Backend with PHP 8.5, from `backend`: `composer install`, copy `.env.example` to `.env`, then `php artisan test`. The feature suite checks authentication, invalid inputs, status transitions, immutable submitted documents, balanced postings, partial receipts, stock guards, booking conflicts, duplicate enrollment, payment limits, and reversals. PHPUnit uses SQLite in memory.
+- Backend with PHP 8.5, from `backend`: `composer install`, copy `.env.example` to `.env`, then `php artisan test`. The feature suite checks authentication, invalid inputs, status transitions, immutable submitted documents, balanced postings, partial receipts, stock guards, booking conflicts, duplicate enrollment, payment limits, profile setup, trial balances, journal vouchers, and reversals. PHPUnit uses SQLite in memory.
 - Frontend, from `frontend`: `flutter pub get --enforce-lockfile`, `flutter analyze`, and `flutter build web --release`.
 
 ## Deploy
 
-- **Render** runs the Apache/Laravel container using the repository's Blueprint. The Blueprint declares a free web service. Supply an external MySQL 8 database and fill in `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` in Render. Use the database provider's verified TLS settings. If the provider supplies a CA bundle, mount it as a Render secret file and set `MYSQL_ATTR_SSL_CA` to its path. Set `APP_KEY` and `ERP_WORKSPACE_KEY` using securely generated values. Set `ERP_WEB_ORIGIN` to the exact Vercel production origin, with no trailing slash. The service applies migrations on startup, so initial deployment should run a single replica. Verify the API health endpoint at `/up`.
+- **Render** runs the Apache/Laravel container using the repository's Blueprint. The Blueprint declares a free web service. Supply an external MySQL 8 database and fill in `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` in Render. Use the database provider's verified TLS settings. If the provider supplies a CA bundle, mount it as a Render secret file and set `MYSQL_ATTR_SSL_CA` to its path. Set `APP_KEY` and `ERP_WORKSPACE_KEY` using securely generated values. Optionally set `ERP_WORKSPACE_NAME` and `ERP_INDUSTRY_PROFILE`. Set `ERP_WEB_ORIGIN` to the exact Vercel production origin, with no trailing slash. The service applies migrations on startup, so initial deployment should run a single replica. Verify the API health endpoint at `/up`.
 - **Vercel** imports this repository with **Root Directory** set to `frontend`. Set `ERP_API_URL` to the HTTPS Render origin. Vercel runs the Flutter release build and serves `build/web`. Only the API origin is built into the client. Enter the workspace key in the app after loading it.

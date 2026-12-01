@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Services\DocumentLinks;
+use App\Services\GeneralLedger;
+use App\Services\StockPosting;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->tag([DocumentLinks::class, StockPosting::class, GeneralLedger::class], 'erp.posting');
     }
 
     /**
