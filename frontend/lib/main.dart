@@ -124,11 +124,17 @@ class _WorkspaceState extends State<Workspace> {
   Future<Json> fetch(Api client, String? type, int page) {
     if (type == 'trial-balance') return client.request('GET', 'trial-balance');
     if (type != null && financialReports.containsKey(type)) {
-      final query = Uri(queryParameters: {'page': '$page', ...?reportFilters[type]});
+      final query = Uri(
+        queryParameters: {'page': '$page', ...?reportFilters[type]},
+      );
       return client.request('GET', 'reports/$type?${query.query}');
     }
-    if (type == 'ledger' || type == 'stock-balances' || type == 'stock-ledger') {
-      final query = Uri(queryParameters: {'page': '$page', ...?reportFilters[type]});
+    if (type == 'ledger' ||
+        type == 'stock-balances' ||
+        type == 'stock-ledger') {
+      final query = Uri(
+        queryParameters: {'page': '$page', ...?reportFilters[type]},
+      );
       return client.request('GET', '$type?${query.query}');
     }
     return client.request(
@@ -204,7 +210,10 @@ class _WorkspaceState extends State<Workspace> {
         context: context,
         firstDate: firstDate,
         lastDate: lastDate,
-        initialDateRange: DateTimeRange(start: DateTime(today.year), end: today),
+        initialDateRange: DateTimeRange(
+          start: DateTime(today.year),
+          end: today,
+        ),
       );
       if (range == null || !mounted) return;
       selected = {'from': iso(range.start), 'as_of': iso(range.end)};
@@ -237,7 +246,10 @@ class _WorkspaceState extends State<Workspace> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (key, label) in [('sku', 'Item SKU'), ('warehouse', 'Warehouse code')])
+            for (final (key, label) in [
+              ('sku', 'Item SKU'),
+              ('warehouse', 'Warehouse code'),
+            ])
               TextFormField(
                 initialValue: filters[key],
                 maxLength: 64,
@@ -247,8 +259,14 @@ class _WorkspaceState extends State<Workspace> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, filters), child: const Text('Apply filters')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, filters),
+            child: const Text('Apply filters'),
+          ),
         ],
       ),
     );
@@ -386,7 +404,12 @@ class _WorkspaceState extends State<Workspace> {
           childrenPadding: const EdgeInsets.only(left: 12),
           children: [
             for (final entry in financialReports.entries)
-              navItem(entry.key, entry.value, Icons.description_outlined, drawer),
+              navItem(
+                entry.key,
+                entry.value,
+                Icons.description_outlined,
+                drawer,
+              ),
           ],
         ),
         const Divider(color: Colors.white24, height: 32),
@@ -522,7 +545,10 @@ class _WorkspaceState extends State<Workspace> {
       'stock-balances' => 'Stock balances',
       'trial-balance' => 'Trial balance',
       'stock-ledger' => 'Stock ledger',
-      _ => financialReports[section] ?? types[section]?['label'] ?? 'All documents',
+      _ =>
+        financialReports[section] ??
+            types[section]?['label'] ??
+            'All documents',
     };
     return Scaffold(
       appBar: wide ? null : AppBar(title: Text(workspaceName)),
@@ -554,7 +580,9 @@ class _WorkspaceState extends State<Workspace> {
                             ),
                             if (financialReports.containsKey(section))
                               OutlinedButton.icon(
-                                onPressed: busy ? null : () => chooseReportDate(section!),
+                                onPressed: busy
+                                    ? null
+                                    : () => chooseReportDate(section!),
                                 icon: const Icon(Icons.calendar_today_outlined),
                                 label: Text(reportPeriod ?? 'Choose date'),
                               ),
@@ -606,7 +634,9 @@ class _WorkspaceState extends State<Workspace> {
                                 for (final total in reportTotals)
                                   ListTile(
                                     title: Text(total['label'] as String),
-                                    trailing: Text(signedMoney(total['amount_cents'] as int)),
+                                    trailing: Text(
+                                      signedMoney(total['amount_cents'] as int),
+                                    ),
                                   ),
                               ],
                             ),
@@ -619,10 +649,15 @@ class _WorkspaceState extends State<Workspace> {
                                   child: Text(switch (section) {
                                     'ledger' ||
                                     'trial-balance' => 'No ledger entries yet.',
-                                    'stock-balances' => 'No warehouse balances yet.',
+                                    'stock-balances' =>
+                                      'No warehouse balances yet.',
                                     'stock-ledger' => 'No stock movements yet.',
-                                    'receivables' || 'payables' => 'No outstanding invoices.',
-                                    'profit-loss' || 'balance-sheet' || 'cash-activity' => 'No activity in this period.',
+                                    'receivables' ||
+                                    'payables' => 'No outstanding invoices.',
+                                    'profit-loss' ||
+                                    'balance-sheet' ||
+                                    'cash-activity' =>
+                                      'No activity in this period.',
                                     _ =>
                                       'No documents yet. Create a draft to get started.',
                                   }),
@@ -633,9 +668,16 @@ class _WorkspaceState extends State<Workspace> {
                                       if (i > 0) const Divider(height: 1),
                                       switch (section) {
                                         'ledger' => ledgerRow(rows[i] as Json),
-                                        'stock-ledger' => stockMovementRow(rows[i] as Json),
-                                        'receivables' || 'payables' || 'profit-loss' || 'balance-sheet' || 'cash-activity' =>
-                                          financialRow(rows[i] as Json),
+                                        'stock-ledger' => stockMovementRow(
+                                          rows[i] as Json,
+                                        ),
+                                        'receivables' ||
+                                        'payables' ||
+                                        'profit-loss' ||
+                                        'balance-sheet' ||
+                                        'cash-activity' => financialRow(
+                                          rows[i] as Json,
+                                        ),
                                         'trial-balance' => ListTile(
                                           title: Text(
                                             rows[i]['account'] as String,
@@ -694,7 +736,9 @@ class _WorkspaceState extends State<Workspace> {
 
   Widget stockMovementRow(Json item) => ListTile(
     title: Text('${item['sku']} · ${item['warehouse']}'),
-    subtitle: Text('${item['number']} · ${item['created_at']}${item['reverses_id'] == null ? '' : ' · Reversal'}'),
+    subtitle: Text(
+      '${item['number']} · ${item['created_at']}${item['reverses_id'] == null ? '' : ' · Reversal'}',
+    ),
     trailing: Text('${item['quantity'] > 0 ? '+' : ''}${item['quantity']}'),
   );
 
@@ -709,7 +753,9 @@ class _WorkspaceState extends State<Workspace> {
     if (item.containsKey('received_cents')) {
       return ListTile(
         title: Text(item['label'] as String),
-        subtitle: Text('Received ${money(item['received_cents'] as int)} · Paid ${money(item['paid_cents'] as int)}'),
+        subtitle: Text(
+          'Received ${money(item['received_cents'] as int)} · Paid ${money(item['paid_cents'] as int)}',
+        ),
       );
     }
     return ListTile(
