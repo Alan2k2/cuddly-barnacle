@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Document;
+use App\Services\StockPosting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class DocumentController extends Controller
 {
+    public function __construct(private readonly StockPosting $stock) {}
+
     public function types(): array
     {
         return config('erp.types');
@@ -49,6 +52,7 @@ class DocumentController extends Controller
     {
         return DB::transaction(function () use ($id) {
             $document = $this->lock($id, 0);
+            $this->stock->submit($document);
             $accounts = $this->definition($document->type)['accounts'] ?? [];
 
             if ($accounts !== []) {
@@ -67,6 +71,7 @@ class DocumentController extends Controller
     {
         return DB::transaction(function () use ($id) {
             $document = $this->lock($id, 1);
+            $this->stock->cancel($document);
             $entries = DB::table('ledger_entries')->where('document_id', $id)->get();
 
             foreach ($entries as $entry) {
@@ -103,6 +108,12 @@ class DocumentController extends Controller
             ->orderByDesc('ledger_entries.id')->paginate(25));
     }
 
+    public function stockBalances(): JsonResponse
+    {
+        return response()->json(DB::table('stock_balances')
+            ->orderBy('sku')->orderBy('warehouse')->paginate(25));
+    }
+
     private function createDraft(string $type, array $definition, array $data): Document
     {
         $series = $definition['prefix'].'-'.now()->year;
@@ -136,9 +147,11 @@ class DocumentController extends Controller
         foreach ($definition['fields'] as $key => $field) {
             $rules["custom_data.{$key}"] = [
                 $field['required'] ? 'required' : 'nullable',
-                ...($field['type'] === 'integer'
-                    ? ['integer', 'min:1', 'max:100000000000']
-                    : ['string', 'max:160']),
+                ...match ($field['type']) {
+                    'integer' => ['integer', 'min:1', 'max:100000000000'],
+                    'code' => ['string', 'max:64', 'regex:/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/'],
+                    default => ['string', 'max:160'],
+                },
             ];
         }
 
@@ -147,6 +160,10 @@ class DocumentController extends Controller
         foreach ($definition['fields'] as $key => $field) {
             if ($field['type'] === 'integer' && isset($data['custom_data'][$key])) {
                 $data['custom_data'][$key] = (int) $data['custom_data'][$key];
+            }
+
+            if ($field['type'] === 'code' && isset($data['custom_data'][$key])) {
+                $data['custom_data'][$key] = strtoupper($data['custom_data'][$key]);
             }
         }
 

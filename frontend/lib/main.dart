@@ -84,6 +84,7 @@ class _WorkspaceState extends State<Workspace> {
   int lastPage = 1;
   bool busy = false;
   bool get ledger => section == 'ledger';
+  bool get stock => section == 'stock-balances';
 
   @override
   void dispose() {
@@ -109,7 +110,9 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<Json> fetch(Api client, String? type, int page) {
-    if (type == 'ledger') return client.request('GET', 'ledger?page=$page');
+    if (type == 'ledger' || type == 'stock-balances') {
+      return client.request('GET', '$type?page=$page');
+    }
     return client.request(
       'GET',
       'documents?page=$page${type == null ? '' : '&type=${Uri.encodeQueryComponent(type)}'}',
@@ -246,6 +249,12 @@ class _WorkspaceState extends State<Workspace> {
           Icons.account_balance_outlined,
           drawer,
         ),
+        navItem(
+          'stock-balances',
+          'Stock balances',
+          Icons.inventory_2_outlined,
+          drawer,
+        ),
         const Divider(color: Colors.white24, height: 32),
         for (final entry in types.entries)
           navItem(
@@ -347,9 +356,11 @@ class _WorkspaceState extends State<Workspace> {
   Widget build(BuildContext context) {
     if (api == null) return connectScreen();
     final wide = MediaQuery.sizeOf(context).width >= 850;
-    final label = ledger
-        ? 'General ledger'
-        : types[section]?['label'] ?? 'All documents';
+    final label = switch (section) {
+      'ledger' => 'General ledger',
+      'stock-balances' => 'Stock balances',
+      _ => types[section]?['label'] ?? 'All documents',
+    };
     return Scaffold(
       appBar: wide ? null : AppBar(title: const Text('Atlas ERP')),
       drawer: wide ? null : Drawer(child: navigation(drawer: true)),
@@ -378,7 +389,7 @@ class _WorkspaceState extends State<Workspace> {
                               label,
                               style: Theme.of(context).textTheme.headlineMedium,
                             ),
-                            if (!ledger && section != null)
+                            if (!ledger && !stock && section != null)
                               FilledButton.icon(
                                 onPressed: busy
                                     ? null
@@ -411,19 +422,25 @@ class _WorkspaceState extends State<Workspace> {
                           child: rows.isEmpty
                               ? Padding(
                                   padding: const EdgeInsets.all(28),
-                                  child: Text(
-                                    ledger
-                                        ? 'No ledger entries yet.'
-                                        : 'No documents yet. Create a draft to get started.',
-                                  ),
+                                  child: Text(switch (section) {
+                                    'ledger' => 'No ledger entries yet.',
+                                    'stock-balances' =>
+                                      'No warehouse balances yet.',
+                                    _ =>
+                                      'No documents yet. Create a draft to get started.',
+                                  }),
                                 )
                               : Column(
                                   children: [
                                     for (var i = 0; i < rows.length; i++) ...[
                                       if (i > 0) const Divider(height: 1),
-                                      ledger
-                                          ? ledgerRow(rows[i] as Json)
-                                          : documentRow(rows[i] as Json),
+                                      switch (section) {
+                                        'ledger' => ledgerRow(rows[i] as Json),
+                                        'stock-balances' => stockRow(
+                                          rows[i] as Json,
+                                        ),
+                                        _ => documentRow(rows[i] as Json),
+                                      },
                                     ],
                                   ],
                                 ),
@@ -460,6 +477,12 @@ class _WorkspaceState extends State<Workspace> {
       ),
     );
   }
+
+  Widget stockRow(Json item) => ListTile(
+    title: Text(item['sku'] as String),
+    subtitle: Text(item['warehouse'] as String),
+    trailing: Text('${item['quantity']} on hand'),
+  );
 
   Widget ledgerRow(Json item) {
     final cents = item['amount_cents'] as int;
@@ -587,7 +610,11 @@ class _DocumentEditorState extends State<DocumentEditor> {
                   padding: const EdgeInsets.only(top: 10),
                   child: TextFormField(
                     controller: controllers[entry.key],
-                    maxLength: entry.value['type'] == 'integer' ? 12 : 160,
+                    maxLength: switch (entry.value['type']) {
+                      'integer' => 12,
+                      'code' => 64,
+                      _ => 160,
+                    },
                     decoration: InputDecoration(
                       labelText: entry.value['label'] as String,
                     ),
@@ -598,12 +625,18 @@ class _DocumentEditorState extends State<DocumentEditor> {
                       final input = value!.trim();
                       if (input.isEmpty && entry.value['required'] == true)
                         return 'This field is required.';
+                      if (entry.value['type'] == 'code' &&
+                          !RegExp(
+                            r'^[A-Za-z0-9][A-Za-z0-9._-]*$',
+                          ).hasMatch(input)) {
+                        return 'Use letters, numbers, periods, underscores, or hyphens.';
+                      }
                       if (entry.value['type'] == 'integer') {
                         final number = int.tryParse(input);
                         if (number == null ||
                             number < 1 ||
                             number > 100000000000) {
-                          return 'Enter an amount from 1 to 100,000,000,000 cents.';
+                          return 'Enter a whole number from 1 to 100,000,000,000.';
                         }
                       }
                       return null;

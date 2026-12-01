@@ -13,4 +13,5 @@ Route::middleware(WorkspaceAccess::class)->controller(DocumentController::class)
     Route::post('/documents/{id}/cancel', 'cancel')->whereNumber('id');
     Route::post('/documents/{id}/amend', 'amend')->whereNumber('id');
     Route::get('/ledger', 'ledger');
+    Route::get('/stock-balances', 'stockBalances');
 });
