@@ -1,0 +1,16 @@
+<?php
+
+use App\Http\Controllers\DocumentController;
+use App\Http\Middleware\WorkspaceAccess;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware(WorkspaceAccess::class)->controller(DocumentController::class)->group(function () {
+    Route::get('/types', 'types');
+    Route::get('/documents', 'index');
+    Route::post('/types/{type}/documents', 'store');
+    Route::put('/documents/{id}', 'update')->whereNumber('id');
+    Route::post('/documents/{id}/submit', 'submit')->whereNumber('id');
+    Route::post('/documents/{id}/cancel', 'cancel')->whereNumber('id');
+    Route::post('/documents/{id}/amend', 'amend')->whereNumber('id');
+    Route::get('/ledger', 'ledger');
+});

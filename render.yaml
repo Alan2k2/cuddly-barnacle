@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: atlas-erp-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerCommand: sh -ec 'php artisan migrate --force && exec apache2-foreground'
+    healthCheckPath: /up
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: DB_CONNECTION
+        value: mysql
+      - key: CACHE_STORE
+        value: database
+      - key: APP_KEY
+        sync: false
+      - key: ERP_WORKSPACE_KEY
+        sync: false
+      - key: ERP_WEB_ORIGIN
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_DATABASE
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: MYSQL_ATTR_SSL_CA
+        sync: false

@@ -1,0 +1,37 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: atlas
+      MYSQL_USER: atlas
+      MYSQL_PASSWORD: ${ATLAS_DB_PASSWORD:?Set ATLAS_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${ATLAS_DB_ROOT_PASSWORD:?Set ATLAS_DB_ROOT_PASSWORD in .env}
+    volumes:
+      - atlas_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -u $$MYSQL_USER -p$$MYSQL_PASSWORD $$MYSQL_DATABASE -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api:
+    build: ./backend
+    command: ["sh", "-ec", "php artisan migrate --force && exec apache2-foreground"]
+    environment:
+      APP_ENV: local
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_DATABASE: atlas
+      DB_USERNAME: atlas
+      DB_PASSWORD: ${ATLAS_DB_PASSWORD}
+      ERP_WORKSPACE_KEY: ${ERP_WORKSPACE_KEY:?Set ERP_WORKSPACE_KEY in .env}
+      ERP_WEB_ORIGIN: http://localhost:5173
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+    ports:
+      - "127.0.0.1:3001:80"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  atlas_mysql:
