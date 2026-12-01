@@ -63,7 +63,6 @@ class Api {
       client.close();
     }
   }
-
 }
 
 class Workspace extends StatefulWidget {

@@ -14,4 +14,5 @@ WORKDIR /var/www/html
 RUN sed -i 's@DocumentRoot /var/www/html@DocumentRoot /var/www/html/public@' /etc/apache2/sites-available/000-default.conf \
     && printf '<Directory /var/www/html/public>\nAllowOverride All\n</Directory>\n' > /etc/apache2/conf-enabled/atlas.conf
 COPY --from=dependencies /app/ ./
-RUN chown -R www-data:www-data storage bootstrap/cache
+RUN chmod -R a+rX /var/www/html \
+    && chown -R www-data:www-data storage bootstrap/cache
