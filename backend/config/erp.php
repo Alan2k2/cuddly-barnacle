@@ -49,6 +49,7 @@ return [
             'fields' => [
                 'customer' => ['label' => 'Customer', 'type' => 'text', 'required' => true],
                 'amount_cents' => $amount('Subtotal (cents)'),
+                'due_on' => ['label' => 'Due date', 'type' => 'date', 'required' => false],
                 'tax_bps' => ['label' => 'Tax rate (basis points, 1800 = 18%)', 'type' => 'integer',
                     'required' => false, 'min' => 0, 'max' => 10000],
             ],
@@ -102,6 +103,7 @@ return [
             'receipt' => $link('Purchase receipt number', 'purchase-receipt'),
             'invoice_reference' => $field('Supplier invoice reference'),
             'invoiced_on' => $field('Invoice date', 'date'),
+            'due_on' => ['label' => 'Due date', 'type' => 'date', 'required' => false],
             'amount_cents' => $amount('Bill amount (cents)'),
         ], ['accounts' => ['6000 Operating Expenses', '2000 Accounts Payable'], 'unique_links' => ['receipt']]),
         'supplier-payment' => $type('Finance', 'Supplier Payment', 'SPY', [

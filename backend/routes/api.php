@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\ReportsController;
 use App\Http\Middleware\WorkspaceAccess;
 use Illuminate\Support\Facades\Route;
 
@@ -16,4 +17,9 @@ Route::middleware(WorkspaceAccess::class)->controller(DocumentController::class)
     Route::get('/ledger', 'ledger');
     Route::get('/trial-balance', 'trialBalance');
     Route::get('/stock-balances', 'stockBalances');
+});
+
+Route::middleware(WorkspaceAccess::class)->controller(ReportsController::class)->group(function () {
+    Route::get('/reports/{report}', 'finance')->whereIn('report', ['profit-loss', 'balance-sheet', 'cash-activity', 'receivables', 'payables']);
+    Route::get('/stock-ledger', 'stockLedger');
 });

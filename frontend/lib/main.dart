@@ -85,10 +85,18 @@ class _WorkspaceState extends State<Workspace> {
   int page = 1;
   int lastPage = 1;
   bool busy = false;
-  bool get ledger => section == 'ledger';
-  bool get stock => section == 'stock-balances';
-  bool get trialBalance => section == 'trial-balance';
+  static const financialReports = {
+    'profit-loss': 'Profit and loss',
+    'balance-sheet': 'Balance sheet',
+    'cash-activity': 'Cash activity',
+    'receivables': 'Receivables aging',
+    'payables': 'Payables aging',
+  };
+  final reportFilters = <String, Map<String, String>>{};
+  static const periodReports = {'profit-loss', 'cash-activity'};
   Json? balanceTotals;
+  List<dynamic> reportTotals = [];
+  String? reportPeriod;
 
   @override
   void dispose() {
@@ -115,8 +123,13 @@ class _WorkspaceState extends State<Workspace> {
 
   Future<Json> fetch(Api client, String? type, int page) {
     if (type == 'trial-balance') return client.request('GET', 'trial-balance');
-    if (type == 'ledger' || type == 'stock-balances') {
-      return client.request('GET', '$type?page=$page');
+    if (type != null && financialReports.containsKey(type)) {
+      final query = Uri(queryParameters: {'page': '$page', ...?reportFilters[type]});
+      return client.request('GET', 'reports/$type?${query.query}');
+    }
+    if (type == 'ledger' || type == 'stock-balances' || type == 'stock-ledger') {
+      final query = Uri(queryParameters: {'page': '$page', ...?reportFilters[type]});
+      return client.request('GET', '$type?${query.query}');
     }
     return client.request(
       'GET',
@@ -131,6 +144,12 @@ class _WorkspaceState extends State<Workspace> {
       page = data['current_page'] as int? ?? 1;
       lastPage = data['last_page'] as int? ?? 1;
       balanceTotals = type == 'trial-balance' ? data : null;
+      reportTotals = data['totals'] as List<dynamic>? ?? [];
+      reportPeriod = switch ((data['from'], data['as_of'])) {
+        (final String from, final String end) => '$from to $end',
+        (_, final String end) => 'As of $end',
+        _ => null,
+      };
     });
   }
 
@@ -172,6 +191,77 @@ class _WorkspaceState extends State<Workspace> {
     final data = await fetch(api!, type, target);
     if (mounted) showRows(data, type);
   });
+
+  Future<void> chooseReportDate(String report) async {
+    final today = DateTime.now();
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime(2200);
+    final Map<String, String> selected;
+    String iso(DateTime date) => date.toIso8601String().substring(0, 10);
+
+    if (periodReports.contains(report)) {
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: firstDate,
+        lastDate: lastDate,
+        initialDateRange: DateTimeRange(start: DateTime(today.year), end: today),
+      );
+      if (range == null || !mounted) return;
+      selected = {'from': iso(range.start), 'as_of': iso(range.end)};
+    } else {
+      final date = await showDatePicker(
+        context: context,
+        initialDate: today,
+        firstDate: firstDate,
+        lastDate: lastDate,
+      );
+      if (date == null || !mounted) return;
+      selected = {'as_of': iso(date)};
+    }
+
+    await run(() async {
+      final query = Uri(queryParameters: selected);
+      final data = await api!.request('GET', 'reports/$report?${query.query}');
+      if (!mounted) return;
+      reportFilters[report] = selected;
+      showRows(data, report);
+    });
+  }
+
+  Future<void> filterStockLedger() async {
+    final filters = {...?reportFilters['stock-ledger']};
+    final selected = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Filter stock ledger'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (key, label) in [('sku', 'Item SKU'), ('warehouse', 'Warehouse code')])
+              TextFormField(
+                initialValue: filters[key],
+                maxLength: 64,
+                decoration: InputDecoration(labelText: label),
+                onChanged: (value) => filters[key] = value.trim(),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, filters), child: const Text('Apply filters')),
+        ],
+      ),
+    );
+    if (selected == null || !mounted) return;
+
+    await run(() async {
+      final query = Uri(queryParameters: selected);
+      final data = await api!.request('GET', 'stock-ledger?${query.query}');
+      if (!mounted) return;
+      reportFilters['stock-ledger'] = selected;
+      showRows(data, 'stock-ledger');
+    });
+  }
 
   Future<void> openEditor(String type, [Json? record]) async {
     final definition = types[type] as Json;
@@ -282,6 +372,22 @@ class _WorkspaceState extends State<Workspace> {
           'Stock balances',
           Icons.inventory_2_outlined,
           drawer,
+        ),
+        navItem('stock-ledger', 'Stock ledger', Icons.swap_horiz, drawer),
+        ExpansionTile(
+          key: const PageStorageKey('financial-reports'),
+          title: const Text('Financial reports'),
+          leading: const Icon(Icons.bar_chart, size: 20),
+          dense: true,
+          textColor: Colors.white,
+          collapsedTextColor: const Color(0xffc3d1c9),
+          iconColor: Colors.white,
+          collapsedIconColor: const Color(0xffc3d1c9),
+          childrenPadding: const EdgeInsets.only(left: 12),
+          children: [
+            for (final entry in financialReports.entries)
+              navItem(entry.key, entry.value, Icons.description_outlined, drawer),
+          ],
         ),
         const Divider(color: Colors.white24, height: 32),
         for (final group in modules.entries)
@@ -415,7 +521,8 @@ class _WorkspaceState extends State<Workspace> {
       'ledger' => 'General ledger',
       'stock-balances' => 'Stock balances',
       'trial-balance' => 'Trial balance',
-      _ => types[section]?['label'] ?? 'All documents',
+      'stock-ledger' => 'Stock ledger',
+      _ => financialReports[section] ?? types[section]?['label'] ?? 'All documents',
     };
     return Scaffold(
       appBar: wide ? null : AppBar(title: Text(workspaceName)),
@@ -445,10 +552,19 @@ class _WorkspaceState extends State<Workspace> {
                               label,
                               style: Theme.of(context).textTheme.headlineMedium,
                             ),
-                            if (!ledger &&
-                                !stock &&
-                                !trialBalance &&
-                                section != null)
+                            if (financialReports.containsKey(section))
+                              OutlinedButton.icon(
+                                onPressed: busy ? null : () => chooseReportDate(section!),
+                                icon: const Icon(Icons.calendar_today_outlined),
+                                label: Text(reportPeriod ?? 'Choose date'),
+                              ),
+                            if (section == 'stock-ledger')
+                              OutlinedButton.icon(
+                                onPressed: busy ? null : filterStockLedger,
+                                icon: const Icon(Icons.filter_alt_outlined),
+                                label: const Text('Filters'),
+                              ),
+                            if (types.containsKey(section))
                               FilledButton.icon(
                                 onPressed: busy
                                     ? null
@@ -483,6 +599,18 @@ class _WorkspaceState extends State<Workspace> {
                               subtitle: Text(balanceText(balanceTotals!)),
                             ),
                           ),
+                        if (reportTotals.isNotEmpty)
+                          Card(
+                            child: Column(
+                              children: [
+                                for (final total in reportTotals)
+                                  ListTile(
+                                    title: Text(total['label'] as String),
+                                    trailing: Text(signedMoney(total['amount_cents'] as int)),
+                                  ),
+                              ],
+                            ),
+                          ),
                         Card(
                           clipBehavior: Clip.antiAlias,
                           child: rows.isEmpty
@@ -491,8 +619,10 @@ class _WorkspaceState extends State<Workspace> {
                                   child: Text(switch (section) {
                                     'ledger' ||
                                     'trial-balance' => 'No ledger entries yet.',
-                                    'stock-balances' =>
-                                      'No warehouse balances yet.',
+                                    'stock-balances' => 'No warehouse balances yet.',
+                                    'stock-ledger' => 'No stock movements yet.',
+                                    'receivables' || 'payables' => 'No outstanding invoices.',
+                                    'profit-loss' || 'balance-sheet' || 'cash-activity' => 'No activity in this period.',
                                     _ =>
                                       'No documents yet. Create a draft to get started.',
                                   }),
@@ -503,6 +633,9 @@ class _WorkspaceState extends State<Workspace> {
                                       if (i > 0) const Divider(height: 1),
                                       switch (section) {
                                         'ledger' => ledgerRow(rows[i] as Json),
+                                        'stock-ledger' => stockMovementRow(rows[i] as Json),
+                                        'receivables' || 'payables' || 'profit-loss' || 'balance-sheet' || 'cash-activity' =>
+                                          financialRow(rows[i] as Json),
                                         'trial-balance' => ListTile(
                                           title: Text(
                                             rows[i]['account'] as String,
@@ -558,6 +691,35 @@ class _WorkspaceState extends State<Workspace> {
     subtitle: Text(item['warehouse'] as String),
     trailing: Text('${item['quantity']} on hand'),
   );
+
+  Widget stockMovementRow(Json item) => ListTile(
+    title: Text('${item['sku']} · ${item['warehouse']}'),
+    subtitle: Text('${item['number']} · ${item['created_at']}${item['reverses_id'] == null ? '' : ' · Reversal'}'),
+    trailing: Text('${item['quantity'] > 0 ? '+' : ''}${item['quantity']}'),
+  );
+
+  Widget financialRow(Json item) {
+    if (item.containsKey('outstanding_cents')) {
+      return ListTile(
+        title: Text('${item['party']} · ${item['number']}'),
+        subtitle: Text('Due ${item['due_on']} · ${item['bucket']}'),
+        trailing: Text(signedMoney(item['outstanding_cents'] as int)),
+      );
+    }
+    if (item.containsKey('received_cents')) {
+      return ListTile(
+        title: Text(item['label'] as String),
+        subtitle: Text('Received ${money(item['received_cents'] as int)} · Paid ${money(item['paid_cents'] as int)}'),
+      );
+    }
+    return ListTile(
+      title: Text(item['label'] as String),
+      subtitle: Text(item['group'] as String),
+      trailing: Text(signedMoney(item['amount_cents'] as int)),
+    );
+  }
+
+  String signedMoney(int cents) => '${cents < 0 ? '−' : ''}${money(cents)}';
 
   String money(int cents) =>
       '${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';

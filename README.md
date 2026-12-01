@@ -6,9 +6,9 @@ Atlas ERP is a Laravel 13 and MySQL 8 application with a Flutter web workspace. 
 
 | Module | Available workflows |
 | --- | --- |
-| Finance and sales | Sales invoices with optional sales tax, partial customer and supplier payments with overpayment protection, journal vouchers, general ledger, trial balance, and posting reversals. |
+| Finance and sales | Sales invoices with optional sales tax, partial customer and supplier payments with overpayment protection, journal vouchers, general ledger, trial balance, profit and loss, balance sheet, cash activity, receivables and payables aging, and posting reversals. |
 | CRM and sales planning | Lead → opportunity → quotation → sales order. |
-| Procurement and inventory | Single-item purchase orders, partial receipts, supplier bills, warehouse balances, transfers, stock issues, and reversals. |
+| Procurement and inventory | Single-item purchase orders, partial receipts, supplier bills, warehouse balances, stock movement history, transfers, stock issues, and reversals. |
 | Manufacturing | Single-component bill of materials → work order → production runs with planned-quantity limits and optional component consumption and finished-goods receipts. |
 | Point of sale | Register shifts, cash sales, closing counts, and ledger posting for cash variances. |
 | Projects and people | Projects, tasks, timesheets, employee records, training, and overlapping-leave checks. |
@@ -45,7 +45,7 @@ To start the browser workspace as part of setup, install Flutter 3.44.0 and run 
 
 The API controller translates requests into lifecycle operations. The catalog owns document and profile metadata. Input validation normalizes fields before the lifecycle service writes anything. The lifecycle handles transitions and transaction boundaries. Document links, warehouse stock, and financial ledger postings implement the same posting interface. Laravel's service provider registers them, so an additional posting handler can plug in without adding module-specific branches to the controller or lifecycle service.
 
-The trial balance shows lifetime net debit or credit by account, including reversals. Journal vouchers post an equal debit and credit to two distinct accounts from the built-in chart.
+The trial balance shows lifetime net debit or credit by account, including reversals. Journal vouchers post an equal debit and credit to two distinct accounts from the built-in chart. The **Financial reports** menu adds date-filtered profit and loss, balance sheet, cash activity, and invoice aging. Reports use ledger posting dates and include reversals at their actual posting dates. Aging uses the invoice due date when entered, then falls back to the supplier invoice date or original posting date. It tracks invoice-linked settlements. Manual journal adjustments to control accounts appear in the general ledger and financial statements.
 
 ## Verify
 
