@@ -10,7 +10,11 @@ class DocumentLinks implements DocumentPosting
     public function submit(Document $document, array $definition): void
     {
         $data = $document->custom_data;
-        $fields = array_filter($definition['fields'], fn ($field) => isset($field['target']));
+        $fields = array_filter(
+            $definition['fields'],
+            fn ($field, $key) => isset($field['target'], $data[$key]),
+            ARRAY_FILTER_USE_BOTH,
+        );
         if ($fields === []) {
             return;
         }
@@ -59,11 +63,18 @@ class DocumentLinks implements DocumentPosting
             abort_if($posted + $data[$quantityKey] > $limit, 409, 'The posted quantity would exceed the linked plan.');
         }
 
-        if (isset($definition['unique_links'])) {
+        if (isset($definition['unique_links']) && array_intersect($definition['unique_links'], array_keys($links)) !== []) {
             $duplicate = Document::where('type', $document->type)->where('docstatus', 1);
             foreach ($definition['unique_links'] as $key) {
+                if (! isset($links[$key])) {
+                    continue;
+                }
+
                 $duplicate->whereIn('id', DB::table('document_links')
                     ->select('source_id')->where('target_id', $links[$key]['target_id'])->where('field', $key));
+            }
+            foreach ($definition['unique_fields'] ?? [] as $key) {
+                $duplicate->where("custom_data->{$key}", $data[$key]);
             }
             abort_if($duplicate->exists(), 409, 'A submitted document already links this combination.');
         }

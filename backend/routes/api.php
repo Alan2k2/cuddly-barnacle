@@ -22,4 +22,5 @@ Route::middleware(WorkspaceAccess::class)->controller(DocumentController::class)
 Route::middleware(WorkspaceAccess::class)->controller(ReportsController::class)->group(function () {
     Route::get('/reports/{report}', 'finance')->whereIn('report', ['profit-loss', 'balance-sheet', 'cash-activity', 'receivables', 'payables']);
     Route::get('/stock-ledger', 'stockLedger');
+    Route::get('/reorder-alerts', 'reorderAlerts');
 });

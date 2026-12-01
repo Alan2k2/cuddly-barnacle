@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\CommercialPosting;
 use App\Services\DocumentLinks;
 use App\Services\GeneralLedger;
 use App\Services\PosPosting;
@@ -15,7 +16,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->tag([DocumentLinks::class, StockPosting::class, PosPosting::class, GeneralLedger::class], 'erp.posting');
+        $this->app->tag([DocumentLinks::class, CommercialPosting::class, StockPosting::class, PosPosting::class, GeneralLedger::class], 'erp.posting');
     }
 
     /**

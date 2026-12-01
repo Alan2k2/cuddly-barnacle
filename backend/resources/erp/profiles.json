@@ -9,5 +9,7 @@
   "construction": {"label": "Construction", "modules": ["Construction", "Projects", "Procurement", "Inventory", "Fixed Assets"]},
   "agriculture": {"label": "Agriculture", "modules": ["Agriculture", "Inventory", "Quality", "Logistics"]},
   "logistics": {"label": "Transportation and logistics", "modules": ["Logistics", "Inventory", "Fixed Assets", "Support"]},
+  "design": {"label": "Interior design and architecture", "modules": ["Interior Design", "Projects", "Construction", "Procurement"]},
+  "printing": {"label": "Printing and packaging", "modules": ["Printing and Packaging", "Manufacturing", "Inventory", "Sales"]},
   "utilities": {"label": "Utilities", "modules": ["Utilities", "Fixed Assets", "Projects", "Support"]}
 }

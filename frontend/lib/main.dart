@@ -131,7 +131,8 @@ class _WorkspaceState extends State<Workspace> {
     }
     if (type == 'ledger' ||
         type == 'stock-balances' ||
-        type == 'stock-ledger') {
+        type == 'stock-ledger' ||
+        type == 'reorder-alerts') {
       final query = Uri(
         queryParameters: {'page': '$page', ...?reportFilters[type]},
       );
@@ -392,6 +393,12 @@ class _WorkspaceState extends State<Workspace> {
           drawer,
         ),
         navItem('stock-ledger', 'Stock ledger', Icons.swap_horiz, drawer),
+        navItem(
+          'reorder-alerts',
+          'Reorder alerts',
+          Icons.warning_amber_outlined,
+          drawer,
+        ),
         ExpansionTile(
           key: const PageStorageKey('financial-reports'),
           title: const Text('Financial reports'),
@@ -545,6 +552,7 @@ class _WorkspaceState extends State<Workspace> {
       'stock-balances' => 'Stock balances',
       'trial-balance' => 'Trial balance',
       'stock-ledger' => 'Stock ledger',
+      'reorder-alerts' => 'Reorder alerts',
       _ =>
         financialReports[section] ??
             types[section]?['label'] ??
@@ -652,6 +660,8 @@ class _WorkspaceState extends State<Workspace> {
                                     'stock-balances' =>
                                       'No warehouse balances yet.',
                                     'stock-ledger' => 'No stock movements yet.',
+                                    'reorder-alerts' =>
+                                      'No items are at or below their reorder thresholds.',
                                     'receivables' ||
                                     'payables' => 'No outstanding invoices.',
                                     'profit-loss' ||
@@ -668,6 +678,9 @@ class _WorkspaceState extends State<Workspace> {
                                       if (i > 0) const Divider(height: 1),
                                       switch (section) {
                                         'ledger' => ledgerRow(rows[i] as Json),
+                                        'reorder-alerts' => reorderRow(
+                                          rows[i] as Json,
+                                        ),
                                         'stock-ledger' => stockMovementRow(
                                           rows[i] as Json,
                                         ),
@@ -732,6 +745,14 @@ class _WorkspaceState extends State<Workspace> {
     title: Text(item['sku'] as String),
     subtitle: Text(item['warehouse'] as String),
     trailing: Text('${item['quantity']} on hand'),
+  );
+
+  Widget reorderRow(Json item) => ListTile(
+    title: Text('${item['sku']} · ${item['warehouse']}'),
+    subtitle: Text(
+      '${item['on_hand']} on hand · Threshold ${item['minimum']} · Target ${item['target']}',
+    ),
+    trailing: Text('Order ${item['suggested_quantity']}'),
   );
 
   Widget stockMovementRow(Json item) => ListTile(
@@ -813,6 +834,18 @@ class _WorkspaceState extends State<Workspace> {
                             'Counted cash: ${money(entry.value as int)}',
                           'variance_cents' =>
                             'Variance: ${entry.value < 0 ? '−' : ''}${money(entry.value as int)}',
+                          'required_sheets' =>
+                            'Required sheets: ${entry.value}',
+                          'estimated_cost_cents' =>
+                            'Estimated cost: ${money(entry.value as int)}',
+                          'paper_cost_cents' =>
+                            'Paper cost: ${money(entry.value as int)}',
+                          'ink_cost_cents' =>
+                            'Ink cost: ${money(entry.value as int)}',
+                          'markup_cents' =>
+                            'Markup: ${money(entry.value as int)}',
+                          'quote_total_cents' =>
+                            'Quoted total: ${money(entry.value as int)}',
                           _ => '${entry.key}: ${entry.value}',
                         },
                   ].join('\n'),

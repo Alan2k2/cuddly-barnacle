@@ -4,20 +4,24 @@ Atlas ERP is a Laravel 13 and MySQL 8 application with a Flutter web workspace. 
 
 ## Workflows
 
+See the [ERP module checklist](docs/erp-module-coverage.md) for the requested core and industry workflows and current coverage.
+
 | Module | Available workflows |
 | --- | --- |
 | Finance and sales | Sales invoices with optional sales tax, partial customer and supplier payments with overpayment protection, journal vouchers, general ledger, trial balance, profit and loss, balance sheet, cash activity, receivables and payables aging, and posting reversals. |
 | CRM and sales planning | Lead → opportunity → quotation → sales order. |
-| Procurement and inventory | Single-item purchase orders, partial receipts, supplier bills, warehouse balances, stock movement history, transfers, stock issues, and reversals. |
+| Procurement and inventory | Purchase requisitions, RFQs, supplier quotes and awards, single-item purchase orders, partial receipts, supplier bills, warehouse balances, reorder alerts, stock movement history, transfers, stock issues, and reversals. |
 | Manufacturing | Single-component bill of materials → work order → production runs with planned-quantity limits and optional component consumption and finished-goods receipts. |
 | Point of sale | Register shifts, cash sales, closing counts, and ledger posting for cash variances. |
-| Projects and people | Projects, tasks, timesheets, employee records, training, and overlapping-leave checks. |
+| Projects and people | Projects, tasks, timesheets, milestone billing, employee onboarding, attendance, performance reviews, training, and overlapping-leave checks. |
 | Payroll | Gross pay and manual withholding entries, non-overlapping pay periods, and take-home payments. |
 | Fixed assets, quality, and support | Cash asset capitalization, periodic depreciation capped at cost less salvage, maintenance, inspections, corrective actions, tickets, and resolutions. |
 | Healthcare | External patient references and appointment records. |
 | Education | Students, courses, and enrollment with duplicate prevention. |
 | Hospitality | Rooms and bookings with guest-capacity and date-overlap checks. Checkout may coincide with the next check-in. |
-| Construction | Project sites, bill-of-quantities lines, and progress with planned-quantity limits. |
+| Construction | Bid estimates, project sites, bill-of-quantities lines, and progress with planned-quantity limits. |
+| Printing and packaging | Print quote estimates, versioned proof decisions, press runs gated on proof approval, and scrap counts. |
+| Interior design | Design selections and markup, client decision records, and approval-gated FF&E sourcing. |
 | Agriculture | Field plots, crop cycles with overlapping-date checks, and harvest records. |
 | Logistics | Vehicles, dispatch with payload and schedule checks, and delivery confirmation. |
 | Utilities | Meter records and dated readings. |

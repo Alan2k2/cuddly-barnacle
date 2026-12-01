@@ -11,6 +11,19 @@ class StockPosting implements DocumentPosting
     {
         $data = $document->custom_data;
 
+        if ($document->type === 'reorder-rule') {
+            $registered = DB::table('inventory_reorder_rules')->insertOrIgnore([
+                'document_id' => $document->id,
+                'sku' => $data['sku'],
+                'warehouse' => $data['warehouse'],
+                'minimum' => $data['minimum'],
+                'target' => $data['target'],
+            ]);
+            abort_if($registered === 0, 409, 'A reorder rule is already active for this item and warehouse.');
+
+            return;
+        }
+
         if ($document->type === 'stock-transfer') {
             $this->postBatch($document->id, [
                 [$data['sku'], $data['from_warehouse'], -$data['quantity']],
@@ -62,6 +75,12 @@ class StockPosting implements DocumentPosting
 
     public function cancel(Document $document): void
     {
+        if ($document->type === 'reorder-rule') {
+            DB::table('inventory_reorder_rules')->where('document_id', $document->id)->delete();
+
+            return;
+        }
+
         $movements = DB::table('stock_movements');
 
         if ($document->type === 'purchase-order') {

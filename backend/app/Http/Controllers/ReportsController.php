@@ -29,6 +29,27 @@ final class ReportsController extends Controller
         });
     }
 
+    public function reorderAlerts(): LengthAwarePaginator
+    {
+        return DB::table('inventory_reorder_rules as rules')
+            ->leftJoin('stock_balances as balances', function ($join) {
+                $join->on('rules.sku', '=', 'balances.sku')->on('rules.warehouse', '=', 'balances.warehouse');
+            })
+            ->whereRaw('COALESCE(balances.quantity, 0) <= rules.minimum')
+            ->select('rules.sku', 'rules.warehouse', 'rules.minimum', 'rules.target')
+            ->selectRaw('COALESCE(balances.quantity, 0) AS on_hand')
+            ->selectRaw('rules.target - COALESCE(balances.quantity, 0) AS suggested_quantity')
+            ->orderBy('rules.sku')->orderBy('rules.warehouse')->paginate(25)
+            ->through(fn ($row) => [
+                'sku' => $row->sku,
+                'warehouse' => $row->warehouse,
+                'minimum' => (int) $row->minimum,
+                'target' => (int) $row->target,
+                'on_hand' => (int) $row->on_hand,
+                'suggested_quantity' => (int) $row->suggested_quantity,
+            ]);
+    }
+
     public function stockLedger(Request $request): LengthAwarePaginator
     {
         $filters = $request->validate([
