@@ -3,14 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\Document;
+use App\Services\DocumentLinks;
 use App\Services\StockPosting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class DocumentController extends Controller
 {
-    public function __construct(private readonly StockPosting $stock) {}
+    public function __construct(
+        private readonly StockPosting $stock,
+        private readonly DocumentLinks $links,
+    ) {}
 
     public function types(): array
     {
@@ -19,10 +25,15 @@ class DocumentController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $filters = $request->validate(['type' => ['nullable', 'string', 'max:40'], 'q' => ['nullable', 'string', 'max:160']]);
+        $filters = $request->validate([
+            'type' => ['nullable', 'string', 'max:40'],
+            'q' => ['nullable', 'string', 'max:160'],
+            'status' => ['nullable', 'integer', 'between:0,2'],
+        ]);
 
         return response()->json(Document::query()
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
+            ->when(isset($filters['status']), fn ($query) => $query->where('docstatus', $filters['status']))
             ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(function ($match) use ($term) {
                 $match->whereLike('title', "%{$term}%")->orWhereLike('number', "%{$term}%");
             }))
@@ -32,7 +43,7 @@ class DocumentController extends Controller
     public function store(Request $request, string $type): JsonResponse
     {
         $definition = $this->definition($type);
-        $data = $this->validateDocument($request, $definition);
+        $data = $this->validateDocument($request->all(), $definition);
         $document = DB::transaction(fn () => $this->createDraft($type, $definition, $data), 3);
 
         return response()->json($document, 201);
@@ -42,7 +53,7 @@ class DocumentController extends Controller
     {
         return DB::transaction(function () use ($request, $id) {
             $document = $this->lock($id, 0);
-            $document->update($this->validateDocument($request, $this->definition($document->type)));
+            $document->update($this->validateDocument($request->all(), $this->definition($document->type)));
 
             return $document;
         }, 3);
@@ -52,8 +63,12 @@ class DocumentController extends Controller
     {
         return DB::transaction(function () use ($id) {
             $document = $this->lock($id, 0);
+            $definition = $this->definition($document->type);
+            $validated = $this->validateDocument($document->only('title', 'custom_data'), $definition);
+            $document->fill($validated);
+            $this->links->submit($document, $definition);
             $this->stock->submit($document);
-            $accounts = $this->definition($document->type)['accounts'] ?? [];
+            $accounts = $definition['accounts'] ?? [];
 
             if ($accounts !== []) {
                 $amount = $document->custom_data['amount_cents'];
@@ -71,6 +86,7 @@ class DocumentController extends Controller
     {
         return DB::transaction(function () use ($id) {
             $document = $this->lock($id, 1);
+            $this->links->guardCancellation($document);
             $this->stock->cancel($document);
             $entries = DB::table('ledger_entries')->where('document_id', $id)->get();
 
@@ -137,7 +153,7 @@ class DocumentController extends Controller
         return $definition;
     }
 
-    private function validateDocument(Request $request, array $definition): array
+    private function validateDocument(array $input, array $definition): array
     {
         $rules = [
             'title' => ['required', 'string', 'max:160'],
@@ -149,13 +165,21 @@ class DocumentController extends Controller
                 $field['required'] ? 'required' : 'nullable',
                 ...match ($field['type']) {
                     'integer' => ['integer', 'min:1', 'max:100000000000'],
+                    'date' => ['date_format:Y-m-d'],
+                    'choice' => ['string', Rule::in($field['options'])],
                     'code' => ['string', 'max:64', 'regex:/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/'],
                     default => ['string', 'max:160'],
                 },
             ];
         }
 
-        $data = $request->validate($rules);
+        if (isset($definition['date_range'])) {
+            [$start, $end] = $definition['date_range'];
+            $comparison = ($definition['end_exclusive'] ?? false) ? 'after' : 'after_or_equal';
+            $rules["custom_data.{$end}"][] = "{$comparison}:custom_data.{$start}";
+        }
+
+        $data = Validator::make($input, $rules)->validate();
 
         foreach ($definition['fields'] as $key => $field) {
             if ($field['type'] === 'integer' && isset($data['custom_data'][$key])) {

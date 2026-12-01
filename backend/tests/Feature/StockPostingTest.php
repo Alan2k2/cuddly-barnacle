@@ -55,7 +55,7 @@ class StockPostingTest extends TestCase
         ]);
         $submit = "/api/documents/{$order->id}/submit";
 
-        $this->postJson($submit)->assertConflict();
+        $this->postJson($submit)->assertUnprocessable();
         $this->putJson("/api/documents/{$order->id}", [
             'title' => $order->title,
             'custom_data' => ['sku' => 'ITEM', 'warehouse' => 'MAIN', 'quantity' => 2, 'supplier' => 'Example'],

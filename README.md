@@ -1,16 +1,29 @@
 # Atlas ERP
 
-Atlas ERP is a Laravel 13 and MySQL 8 application with a Flutter web workspace. It covers the shared document lifecycle, sales invoice posting, and a purchase-to-stock workflow.
+Atlas ERP is a Laravel 13 and MySQL 8 application with a Flutter web workspace. It provides a shared document lifecycle and linked workflows across core business and industry modules.
 
-## Implemented
+## Workflows
 
-- Metadata-defined forms, server-side field validation, numbered drafts, and paginated document and ledger lists.
-- Draft editing, submission locks, cancellation, and linked amendments.
-- Sales invoice debit to accounts receivable and credit to sales revenue, posted atomically. Cancelling an invoice appends equal and opposite entries while preserving the originals.
-- Single-item purchase orders, partial receipts, warehouse balances, and stock issues. Posting and cancellation update balances and append movements in one transaction.
-- A single workspace access key. The browser keeps it in memory for the current session.
+| Module | Available workflows |
+| --- | --- |
+| Finance and sales | Sales invoices, partial customer payments with overpayment protection, general ledger, and posting reversals. |
+| CRM and sales planning | Lead → opportunity → quotation → sales order. |
+| Procurement and inventory | Single-item purchase orders, partial receipts, warehouse balances, stock issues, and reversals. |
+| Manufacturing | Single-component bill of materials → work order → production runs with planned-quantity limits. |
+| Point of sale | Register shifts and cash sales with ledger posting. |
+| Projects and people | Projects, tasks, timesheets, employee records, training, and overlapping-leave checks. |
+| Fixed assets, quality, and support | Asset maintenance, inspections and corrective actions, tickets and resolutions. |
+| Healthcare | External patient references and appointment records. |
+| Education | Students, courses, and enrollment with duplicate prevention. |
+| Hospitality | Rooms and bookings with guest-capacity and date-overlap checks. Checkout may coincide with the next check-in. |
+| Construction | Project sites, bill-of-quantities lines, and progress with planned-quantity limits. |
+| Agriculture | Field plots, crop cycles with overlapping-date checks, and harvest records. |
+| Logistics | Vehicles, dispatch with payload and schedule checks, and delivery confirmation. |
+| Utilities | Meter records and dated readings. |
 
-The remaining catalog entries provide reference records only. The purchase-to-stock workflow tracks whole units. It has no item master, valuation, transfers, purchase invoices, or supplier payments. The reference records do not yet implement manufacturing, POS, payroll, depreciation, quality or SLA automation, or healthcare, education, hospitality, and construction workflows. The invoice uses integer cents with a two-decimal currency assumption and has no tax, inventory movement, payment, or currency conversion. This version has no individual users, role permissions, tenant isolation, or offline/mobile clients. Use synthetic data.
+Drafts are editable. Submission assigns linked records an immutable lifecycle and requires the linked records to be submitted. Cancel active dependent records before cancelling a parent. The web form includes date and option fields, and a searchable picker for submitted linked records. Older drafts of upgraded document types can be edited to supply the new fields.
+
+Current limits include a single workspace key, whole-unit inventory, two-decimal currency amounts, and a shared chart of accounts. CRM sales orders and invoices are separate. Manufacturing records track output without issuing components or valuing stock. POS supports individual cash sale postings without cart checkout or shift reconciliation. Payroll, tax, depreciation, inventory valuation, multi-company access controls, and specialized regulatory workflows remain outside the current implementation. Use synthetic data, especially for employee and patient references.
 
 ## Run locally
 
@@ -18,11 +31,11 @@ The remaining catalog entries provide reference records only. The purchase-to-st
 2. Run `docker compose up --build` from the repository root. It starts MySQL, migrates the database, and serves the API on port 3001. `curl -fsS http://127.0.0.1:3001/up` checks the API process.
 3. With Flutter 3.44.0, run `flutter pub get` in `frontend`, then run `flutter run -d chrome --web-port=5173 --dart-define=ERP_API_URL=http://localhost:3001`. Connect using the workspace key you configured.
 4. Open **Sales**, create an invoice draft, submit it, and inspect **General ledger**. Cancel the invoice to see its reversals and create an amendment from the original.
-5. Open **Procurement**, create and submit a purchase order with an item SKU, warehouse code, and quantity. Open **Purchase Receipts** and submit a receipt against the order number. Check **Stock balances**, then submit a **Stock Issue** to reduce the warehouse balance.
+5. Under **Procurement**, open **Purchase Order**, create and submit a purchase order with an item SKU, warehouse code, and quantity. Open **Purchase Receipt** and submit a receipt against the order number. Check **Stock balances**, then submit a **Stock Issue** to reduce the warehouse balance.
 
 ## Verify
 
-- Backend with PHP 8.5, from `backend`: `composer install`, copy `.env.example` to `.env`, then `php artisan test`. The feature suite checks authentication, invalid inputs, status transitions, immutable submitted documents, balanced postings, partial receipts, stock guards, and reversals. PHPUnit uses SQLite in memory.
+- Backend with PHP 8.5, from `backend`: `composer install`, copy `.env.example` to `.env`, then `php artisan test`. The feature suite checks authentication, invalid inputs, status transitions, immutable submitted documents, balanced postings, partial receipts, stock guards, booking conflicts, duplicate enrollment, payment limits, and reversals. PHPUnit uses SQLite in memory.
 - Frontend, from `frontend`: `flutter pub get --enforce-lockfile`, `flutter analyze`, and `flutter build web --release`.
 
 ## Deploy

@@ -11,12 +11,6 @@ class StockPosting
     {
         $data = $document->custom_data;
 
-        if ($document->type === 'purchase-order') {
-            abort_unless(isset($data['supplier'], $data['sku'], $data['warehouse'], $data['quantity']), 409, 'Edit this draft to supply the purchase order fields.');
-
-            return;
-        }
-
         if ($document->type === 'stock-issue') {
             $this->post($document->id, $data['sku'], $data['warehouse'], -$data['quantity']);
 

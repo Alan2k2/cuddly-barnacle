@@ -168,7 +168,7 @@ class _WorkspaceState extends State<Workspace> {
     final value = await showDialog<Json>(
       context: context,
       builder: (context) =>
-          DocumentEditor(definition: definition, record: record),
+          DocumentEditor(definition: definition, record: record, api: api!),
     );
     if (value == null || !mounted) return;
     await run(() async {
@@ -232,6 +232,15 @@ class _WorkspaceState extends State<Workspace> {
     ],
   );
 
+  Map<String, List<MapEntry<String, dynamic>>> get modules {
+    final groups = <String, List<MapEntry<String, dynamic>>>{};
+    for (final type in types.entries) {
+      final module = type.value['module'] as String;
+      groups.putIfAbsent(module, () => []).add(type);
+    }
+    return groups;
+  }
+
   Widget navigation({required bool drawer}) => Material(
     color: ink,
     child: ListView(
@@ -256,13 +265,40 @@ class _WorkspaceState extends State<Workspace> {
           drawer,
         ),
         const Divider(color: Colors.white24, height: 32),
-        for (final entry in types.entries)
-          navItem(
-            entry.key,
-            entry.value['module'] as String,
-            Icons.folder_outlined,
-            drawer,
-          ),
+        for (final group in modules.entries)
+          if (group.value.length == 1)
+            navItem(
+              group.value.single.key,
+              group.key,
+              Icons.folder_outlined,
+              drawer,
+            )
+          else
+            ExpansionTile(
+              key: PageStorageKey(group.key),
+              initiallyExpanded: group.value.any(
+                (entry) => entry.key == section,
+              ),
+              dense: true,
+              leading: const Icon(Icons.folder_outlined, size: 20),
+              title: Text(group.key),
+              textColor: Colors.white,
+              collapsedTextColor: const Color(0xffc3d1c9),
+              iconColor: Colors.white,
+              collapsedIconColor: const Color(0xffc3d1c9),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              childrenPadding: const EdgeInsets.only(left: 12),
+              children: [
+                for (final entry in group.value)
+                  navItem(
+                    entry.key,
+                    entry.value['label'] as String,
+                    Icons.description_outlined,
+                    drawer,
+                  ),
+              ],
+            ),
       ],
     ),
   );
@@ -558,8 +594,14 @@ class _WorkspaceState extends State<Workspace> {
 }
 
 class DocumentEditor extends StatefulWidget {
-  const DocumentEditor({super.key, required this.definition, this.record});
+  const DocumentEditor({
+    super.key,
+    required this.definition,
+    required this.api,
+    this.record,
+  });
   final Json definition;
+  final Api api;
   final Json? record;
 
   @override
@@ -588,6 +630,103 @@ class _DocumentEditorState extends State<DocumentEditor> {
     super.dispose();
   }
 
+  Future<void> pickDate(TextEditingController controller) async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: DateTime.tryParse(controller.text),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200),
+    );
+    if (selected != null && mounted) {
+      controller.text = selected.toIso8601String().substring(0, 10);
+    }
+  }
+
+  Future<void> pickLink(String type, TextEditingController controller) async {
+    final number = await showDialog<String>(
+      context: context,
+      builder: (context) => DocumentPicker(api: widget.api, type: type),
+    );
+    if (number != null && mounted) controller.text = number;
+  }
+
+  Widget fieldInput(String key, Json field) {
+    final controller = controllers[key]!;
+    final label = field['label'] as String;
+    final type = field['type'];
+    if (type == 'choice') {
+      final options = (field['options'] as List).cast<String>();
+      return DropdownButtonFormField<String>(
+        initialValue: options.contains(controller.text)
+            ? controller.text
+            : null,
+        decoration: InputDecoration(labelText: label),
+        isExpanded: true,
+        items: [
+          for (final option in options)
+            DropdownMenuItem(value: option, child: Text(option)),
+        ],
+        onChanged: (value) => controller.text = value ?? '',
+        validator: (value) => value == null ? 'Choose an option.' : null,
+      );
+    }
+
+    final target = field['target'] as String?;
+    return TextFormField(
+      controller: controller,
+      maxLength: switch (type) {
+        'integer' => 12,
+        'code' => 64,
+        'date' => 10,
+        _ => 160,
+      },
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: type == 'date' ? 'YYYY-MM-DD' : null,
+        suffixIcon: type == 'date'
+            ? IconButton(
+                tooltip: 'Choose a date',
+                onPressed: () => pickDate(controller),
+                icon: const Icon(Icons.calendar_today_outlined),
+              )
+            : target == null
+            ? null
+            : IconButton(
+                tooltip: 'Find a submitted document',
+                onPressed: () => pickLink(target, controller),
+                icon: const Icon(Icons.search),
+              ),
+      ),
+      keyboardType: type == 'integer'
+          ? TextInputType.number
+          : TextInputType.text,
+      validator: (value) {
+        final input = value!.trim();
+        if (input.isEmpty) {
+          return field['required'] == true ? 'This field is required.' : null;
+        }
+        if (type == 'date') {
+          final date = DateTime.tryParse(input);
+          if (date == null ||
+              date.toIso8601String().split('T').first != input) {
+            return 'Enter a valid date as YYYY-MM-DD.';
+          }
+        }
+        if (type == 'code' &&
+            !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$').hasMatch(input)) {
+          return 'Use letters, numbers, periods, underscores, or hyphens.';
+        }
+        if (type == 'integer') {
+          final number = int.tryParse(input);
+          if (number == null || number < 1 || number > 100000000000) {
+            return 'Enter a whole number from 1 to 100,000,000,000.';
+          }
+        }
+        return null;
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.definition['label'] as String),
@@ -608,40 +747,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
               for (final entry in fields.entries)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: TextFormField(
-                    controller: controllers[entry.key],
-                    maxLength: switch (entry.value['type']) {
-                      'integer' => 12,
-                      'code' => 64,
-                      _ => 160,
-                    },
-                    decoration: InputDecoration(
-                      labelText: entry.value['label'] as String,
-                    ),
-                    keyboardType: entry.value['type'] == 'integer'
-                        ? TextInputType.number
-                        : TextInputType.text,
-                    validator: (value) {
-                      final input = value!.trim();
-                      if (input.isEmpty && entry.value['required'] == true)
-                        return 'This field is required.';
-                      if (entry.value['type'] == 'code' &&
-                          !RegExp(
-                            r'^[A-Za-z0-9][A-Za-z0-9._-]*$',
-                          ).hasMatch(input)) {
-                        return 'Use letters, numbers, periods, underscores, or hyphens.';
-                      }
-                      if (entry.value['type'] == 'integer') {
-                        final number = int.tryParse(input);
-                        if (number == null ||
-                            number < 1 ||
-                            number > 100000000000) {
-                          return 'Enter a whole number from 1 to 100,000,000,000.';
-                        }
-                      }
-                      return null;
-                    },
-                  ),
+                  child: fieldInput(entry.key, entry.value as Json),
                 ),
             ],
           ),
@@ -667,6 +773,135 @@ class _DocumentEditorState extends State<DocumentEditor> {
           });
         },
         child: const Text('Save draft'),
+      ),
+    ],
+  );
+}
+
+class DocumentPicker extends StatefulWidget {
+  const DocumentPicker({super.key, required this.api, required this.type});
+  final Api api;
+  final String type;
+
+  @override
+  State<DocumentPicker> createState() => _DocumentPickerState();
+}
+
+class _DocumentPickerState extends State<DocumentPicker> {
+  final search = TextEditingController();
+  late Future<Json> results;
+  int page = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    results = fetch();
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<Json> fetch() {
+    final term = Uri.encodeQueryComponent(search.text.trim());
+    return widget.api.request(
+      'GET',
+      'documents?type=${widget.type}&status=1&page=$page&q=$term',
+    );
+  }
+
+  void load(int nextPage) {
+    setState(() {
+      page = nextPage;
+      results = fetch();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Choose a submitted document'),
+    content: SizedBox(
+      width: 440,
+      height: 390,
+      child: Column(
+        children: [
+          TextField(
+            controller: search,
+            onSubmitted: (_) => load(1),
+            decoration: InputDecoration(
+              labelText: 'Title or document number',
+              suffixIcon: IconButton(
+                tooltip: 'Search',
+                onPressed: () => load(1),
+                icon: const Icon(Icons.search),
+              ),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<Json>(
+              future: results,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(child: Text(snapshot.error.toString()));
+                }
+                final items = snapshot.data!['data'] as List;
+                if (items.isEmpty) {
+                  return const Center(
+                    child: Text('No submitted documents found.'),
+                  );
+                }
+                return Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          for (final item in items)
+                            ListTile(
+                              title: Text(item['title'] as String),
+                              subtitle: Text(item['number'] as String),
+                              onTap: () => Navigator.pop(
+                                context,
+                                item['number'] as String,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        IconButton(
+                          tooltip: 'Previous page',
+                          onPressed: page > 1 ? () => load(page - 1) : null,
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        Text('$page / ${snapshot.data!['last_page']}'),
+                        IconButton(
+                          tooltip: 'Next page',
+                          onPressed: page < (snapshot.data!['last_page'] as int)
+                              ? () => load(page + 1)
+                              : null,
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Back'),
       ),
     ],
   );

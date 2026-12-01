@@ -2,6 +2,15 @@
 
 $reference = ['reference' => ['label' => 'Reference', 'type' => 'text', 'required' => true]];
 
+$field = static fn (string $label, string $type = 'text'): array => [
+    'label' => $label, 'type' => $type, 'required' => true,
+];
+$link = static fn (string $label, string $target): array => $field($label, 'code') + ['target' => $target];
+$choice = static fn (string $label, array $options): array => $field($label, 'choice') + ['options' => $options];
+$type = static fn (string $module, string $label, string $prefix, array $fields, array $rules = []): array => [
+    'module' => $module, 'label' => $label, 'prefix' => $prefix, 'fields' => $fields,
+] + $rules;
+
 $stock = [
     'sku' => ['label' => 'Item SKU', 'type' => 'code', 'required' => true],
     'warehouse' => ['label' => 'Warehouse code', 'type' => 'code', 'required' => true],
@@ -20,28 +29,221 @@ return [
             ],
             'accounts' => ['1100 Accounts Receivable', '4000 Sales Revenue'],
         ],
+        'customer-payment' => $type('Finance', 'Customer Payment', 'PAY', [
+            'invoice' => $link('Sales invoice number', 'sales-invoice'),
+            'amount_cents' => $field('Amount received (cents)', 'integer'),
+            'received_on' => $field('Payment date', 'date'),
+            'reference' => $field('Payment reference'),
+        ], ['accounts' => ['1000 Cash', '1100 Accounts Receivable'],
+            'quantity_limit' => ['invoice', 'amount_cents', 'amount_cents']]),
         'journal' => ['module' => 'Finance', 'label' => 'Journal Memo', 'prefix' => 'JRN', 'fields' => $reference],
         'material-request' => ['module' => 'Inventory', 'label' => 'Material Request', 'prefix' => 'MAT', 'fields' => $reference],
-        'lead' => ['module' => 'CRM', 'label' => 'Lead', 'prefix' => 'LEAD', 'fields' => $reference],
+        'lead' => $type('CRM', 'Lead', 'LEAD', [
+            'company' => $field('Company or customer'),
+            'source' => $choice('Source', ['Referral', 'Website', 'Outbound', 'Event', 'Other']),
+        ]),
+        'opportunity' => $type('CRM', 'Opportunity', 'OPP', [
+            'lead' => $link('Lead number', 'lead'),
+            'value_cents' => $field('Estimated value (cents)', 'integer'),
+            'close_on' => $field('Target close date', 'date'),
+        ]),
+        'quotation' => $type('Sales', 'Quotation', 'QTE', [
+            'opportunity' => $link('Opportunity number', 'opportunity'),
+            'amount_cents' => $field('Quoted amount (cents)', 'integer'),
+            'valid_until' => $field('Valid through', 'date'),
+        ]),
+        'sales-order' => $type('Sales', 'Sales Order', 'SO', [
+            'quotation' => $link('Quotation number', 'quotation'),
+            'customer_reference' => $field('Customer order reference'),
+            'deliver_on' => $field('Expected delivery date', 'date'),
+        ], ['unique_links' => ['quotation']]),
         'purchase-order' => ['module' => 'Procurement', 'label' => 'Purchase Order', 'prefix' => 'PO', 'fields' => [
             'supplier' => ['label' => 'Supplier', 'type' => 'text', 'required' => true],
             ...$stock,
         ]],
-        'purchase-receipt' => ['module' => 'Purchase Receipts', 'label' => 'Purchase Receipt', 'prefix' => 'GRN', 'fields' => [
+        'purchase-receipt' => ['module' => 'Procurement', 'label' => 'Purchase Receipt', 'prefix' => 'GRN', 'fields' => [
             'order_number' => ['label' => 'Submitted purchase order number', 'type' => 'code', 'required' => true],
             'quantity' => $stock['quantity'],
         ]],
-        'stock-issue' => ['module' => 'Stock Issues', 'label' => 'Stock Issue', 'prefix' => 'ISS', 'fields' => $stock],
-        'work-order' => ['module' => 'Manufacturing', 'label' => 'Work Order', 'prefix' => 'WO', 'fields' => $reference],
-        'pos-shift' => ['module' => 'Point of Sale', 'label' => 'POS Shift', 'prefix' => 'POS', 'fields' => $reference],
-        'project' => ['module' => 'Projects', 'label' => 'Project', 'prefix' => 'PRJ', 'fields' => $reference],
-        'employee' => ['module' => 'People', 'label' => 'Employee Record', 'prefix' => 'EMP', 'fields' => $reference],
-        'asset' => ['module' => 'Fixed Assets', 'label' => 'Asset Record', 'prefix' => 'AST', 'fields' => $reference],
-        'inspection' => ['module' => 'Quality', 'label' => 'Quality Inspection', 'prefix' => 'QI', 'fields' => $reference],
-        'ticket' => ['module' => 'Support', 'label' => 'Support Ticket', 'prefix' => 'TKT', 'fields' => $reference],
-        'appointment' => ['module' => 'Healthcare', 'label' => 'Appointment Reference', 'prefix' => 'APT', 'fields' => $reference],
-        'course' => ['module' => 'Education', 'label' => 'Course Record', 'prefix' => 'CRS', 'fields' => $reference],
-        'room-booking' => ['module' => 'Hospitality', 'label' => 'Room Booking', 'prefix' => 'RMB', 'fields' => $reference],
-        'boq' => ['module' => 'Construction', 'label' => 'Bill of Quantities Reference', 'prefix' => 'BOQ', 'fields' => $reference],
+        'stock-issue' => ['module' => 'Inventory', 'label' => 'Stock Issue', 'prefix' => 'ISS', 'fields' => $stock],
+        'bill-of-materials' => $type('Manufacturing', 'Bill of Materials', 'BOM', [
+            'finished_sku' => $field('Finished item SKU', 'code'),
+            'component_sku' => $field('Component SKU', 'code'),
+            'component_qty' => $field('Component units per finished item', 'integer'),
+        ]),
+        'work-order' => $type('Manufacturing', 'Work Order', 'WO', [
+            'bom' => $link('Bill of materials number', 'bill-of-materials'),
+            'quantity' => $field('Planned output units', 'integer'),
+            'due_on' => $field('Due date', 'date'),
+        ]),
+        'production-run' => $type('Manufacturing', 'Production Run Record', 'RUN', [
+            'work_order' => $link('Work order number', 'work-order'),
+            'quantity' => $field('Completed units', 'integer'),
+            'completed_on' => $field('Completion date', 'date'),
+        ], ['quantity_limit' => ['work_order', 'quantity', 'quantity']]),
+        'pos-shift' => $type('Point of Sale', 'POS Shift', 'POS', [
+            'register' => $field('Register code', 'code'),
+            'operator' => $field('Operator'),
+            'shift_date' => $field('Shift date', 'date'),
+        ]),
+        'pos-sale' => $type('Point of Sale', 'POS Cash Sale', 'PCS', [
+            'shift' => $link('POS shift number', 'pos-shift'),
+            'item' => $field('Item description'),
+            'amount_cents' => $field('Cash received (cents)', 'integer'),
+        ], ['accounts' => ['1000 Cash', '4000 Sales Revenue']]),
+        'project' => $type('Projects', 'Project', 'PRJ', [
+            'owner' => $field('Project owner'),
+            'starts_on' => $field('Start date', 'date'),
+            'ends_on' => $field('End date', 'date'),
+        ], ['date_range' => ['starts_on', 'ends_on']]),
+        'project-task' => $type('Projects', 'Project Task', 'TSK', [
+            'project' => $link('Project number', 'project'),
+            'assignee' => $field('Assignee'),
+            'due_on' => $field('Due date', 'date'),
+        ]),
+        'timesheet' => $type('Projects', 'Timesheet', 'TIM', [
+            'task' => $link('Task number', 'project-task'),
+            'employee' => $link('Employee number', 'employee'),
+            'worked_on' => $field('Work date', 'date'),
+            'minutes' => $field('Minutes worked', 'integer'),
+            'billing' => $choice('Billing status', ['Billable', 'Non-billable']),
+        ]),
+        'employee' => $type('People', 'Employee Record', 'EMP', [
+            'department' => $field('Department'),
+            'position' => $field('Position'),
+            'hired_on' => $field('Hire date', 'date'),
+        ]),
+        'leave-request' => $type('People', 'Leave Request', 'LVE', [
+            'employee' => $link('Employee number', 'employee'),
+            'category' => $choice('Leave category', ['Annual', 'Sick', 'Unpaid', 'Other']),
+            'starts_on' => $field('First day', 'date'),
+            'ends_on' => $field('Last day', 'date'),
+        ], ['date_range' => ['starts_on', 'ends_on'], 'exclusive_by' => 'employee']),
+        'training-record' => $type('People', 'Training Record', 'TRN', [
+            'employee' => $link('Employee number', 'employee'),
+            'completed_on' => $field('Completion date', 'date'),
+            'result' => $choice('Outcome', ['Completed', 'Passed', 'Failed']),
+        ]),
+        'asset' => $type('Fixed Assets', 'Asset Record', 'AST', [
+            'asset_tag' => $field('Asset tag', 'code'),
+            'location' => $field('Location'),
+            'acquired_on' => $field('Acquisition date', 'date'),
+        ]),
+        'maintenance-job' => $type('Fixed Assets', 'Maintenance Job', 'MNT', [
+            'asset' => $link('Asset number', 'asset'),
+            'service_on' => $field('Service date', 'date'),
+            'kind' => $choice('Job type', ['Preventive', 'Corrective', 'Inspection']),
+        ]),
+        'inspection' => $type('Quality', 'Quality Inspection', 'QI', [
+            'item' => $field('Item or process'),
+            'inspected_on' => $field('Inspection date', 'date'),
+            'result' => $choice('Result', ['Pass', 'Fail', 'Conditional']),
+            'finding' => $field('Finding or evidence'),
+        ]),
+        'corrective-action' => $type('Quality', 'Corrective Action', 'CAPA', [
+            'inspection' => $link('Inspection number', 'inspection'),
+            'owner' => $field('Action owner'),
+            'due_on' => $field('Due date', 'date'),
+            'action' => $field('Action to take'),
+        ]),
+        'ticket' => $type('Support', 'Support Ticket', 'TKT', [
+            'requester' => $field('Requester reference'),
+            'priority' => $choice('Priority', ['Low', 'Normal', 'High', 'Urgent']),
+            'description' => $field('Issue summary'),
+        ]),
+        'ticket-resolution' => $type('Support', 'Ticket Resolution', 'RES', [
+            'ticket' => $link('Support ticket number', 'ticket'),
+            'resolved_on' => $field('Resolution date', 'date'),
+            'resolution' => $field('Resolution summary'),
+        ]),
+        'patient-reference' => $type('Healthcare', 'Patient Reference', 'PAT', [
+            'external_id' => $field('External patient reference', 'code'),
+        ]),
+        'appointment' => $type('Healthcare', 'Appointment', 'APT', [
+            'patient' => $link('Patient reference number', 'patient-reference'),
+            'clinic' => $field('Clinic or service'),
+            'appointment_on' => $field('Appointment date', 'date'),
+        ]),
+        'student' => $type('Education', 'Student Record', 'STU', [
+            'external_id' => $field('Student reference', 'code'),
+            'admitted_on' => $field('Admission date', 'date'),
+        ]),
+        'course' => $type('Education', 'Course Record', 'CRS', [
+            'code' => $field('Course code', 'code'),
+            'term' => $field('Academic term'),
+        ]),
+        'enrollment' => $type('Education', 'Enrollment', 'ENR', [
+            'course' => $link('Course number', 'course'),
+            'student' => $link('Student number', 'student'),
+            'enrolled_on' => $field('Enrollment date', 'date'),
+        ], ['unique_links' => ['course', 'student']]),
+        'room' => $type('Hospitality', 'Room Record', 'ROM', [
+            'code' => $field('Room code', 'code'),
+            'capacity' => $field('Guest capacity', 'integer'),
+        ]),
+        'room-booking' => $type('Hospitality', 'Room Booking', 'RMB', [
+            'room' => $link('Room number', 'room'),
+            'guest_ref' => $field('Guest reference'),
+            'guests' => $field('Number of guests', 'integer'),
+            'check_in' => $field('Check-in date', 'date'),
+            'check_out' => $field('Check-out date', 'date'),
+        ], ['date_range' => ['check_in', 'check_out'], 'exclusive_by' => 'room', 'end_exclusive' => true,
+            'capacity' => ['room', 'guests', 'capacity']]),
+        'construction-site' => $type('Construction', 'Construction Site', 'SIT', [
+            'project' => $link('Project number', 'project'),
+            'location' => $field('Site location'),
+        ]),
+        'boq' => $type('Construction', 'Bill of Quantities Line', 'BOQ', [
+            'site' => $link('Construction site number', 'construction-site'),
+            'work_item' => $field('Work item'),
+            'quantity' => $field('Planned whole units', 'integer'),
+            'unit' => $field('Unit of measure'),
+        ]),
+        'site-progress' => $type('Construction', 'Site Progress Record', 'SPR', [
+            'boq' => $link('Bill of quantities line number', 'boq'),
+            'quantity' => $field('Completed whole units', 'integer'),
+            'reported_on' => $field('Report date', 'date'),
+        ], ['quantity_limit' => ['boq', 'quantity', 'quantity']]),
+        'field-plot' => $type('Agriculture', 'Field Plot', 'PLT', [
+            'location' => $field('Plot location'),
+            'plot_code' => $field('Plot code', 'code'),
+        ]),
+        'crop-cycle' => $type('Agriculture', 'Crop Cycle', 'CRP', [
+            'plot' => $link('Field plot number', 'field-plot'),
+            'crop' => $field('Crop'),
+            'starts_on' => $field('Planting date', 'date'),
+            'ends_on' => $field('Expected final harvest date', 'date'),
+        ], ['date_range' => ['starts_on', 'ends_on'], 'exclusive_by' => 'plot']),
+        'harvest' => $type('Agriculture', 'Harvest Record', 'HRV', [
+            'cycle' => $link('Crop cycle number', 'crop-cycle'),
+            'harvested_on' => $field('Harvest date', 'date'),
+            'kilograms' => $field('Harvest weight (whole kg)', 'integer'),
+        ]),
+        'vehicle' => $type('Logistics', 'Vehicle Record', 'VEH', [
+            'registration' => $field('Registration reference'),
+            'capacity' => $field('Payload capacity (whole kg)', 'integer'),
+        ]),
+        'dispatch' => $type('Logistics', 'Dispatch', 'DSP', [
+            'vehicle' => $link('Vehicle number', 'vehicle'),
+            'destination' => $field('Destination'),
+            'payload' => $field('Payload (whole kg)', 'integer'),
+            'starts_on' => $field('Departure date', 'date'),
+            'ends_on' => $field('Return date', 'date'),
+        ], ['date_range' => ['starts_on', 'ends_on'], 'exclusive_by' => 'vehicle',
+            'capacity' => ['vehicle', 'payload', 'capacity']]),
+        'delivery-confirmation' => $type('Logistics', 'Delivery Confirmation', 'POD', [
+            'dispatch' => $link('Dispatch number', 'dispatch'),
+            'delivered_on' => $field('Delivery date', 'date'),
+            'reference' => $field('Proof of delivery reference'),
+        ]),
+        'utility-meter' => $type('Utilities', 'Meter Record', 'MTR', [
+            'location' => $field('Service location'),
+            'unit' => $choice('Unit', ['kWh', 'm³', 'L']),
+        ]),
+        'meter-reading' => $type('Utilities', 'Meter Reading', 'RDG', [
+            'meter' => $link('Meter number', 'utility-meter'),
+            'reading_on' => $field('Reading date', 'date'),
+            'reading' => $field('Whole-unit reading', 'integer'),
+        ]),
     ],
 ];
