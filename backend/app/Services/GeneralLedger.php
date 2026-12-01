@@ -21,8 +21,18 @@ final class GeneralLedger implements DocumentPosting
         }
 
         $amount = $document->custom_data['amount_cents'];
-        $this->post($document, $accounts[0], $amount);
-        $this->post($document, $accounts[1], -$amount);
+        $tax = intdiv($amount * ($document->custom_data['tax_bps'] ?? 0) + 5000, 10000);
+        $withholding = $document->custom_data['withholding_cents'] ?? 0;
+        $this->post($document, $accounts[0], $amount + $tax);
+        if ($amount > $withholding) {
+            $this->post($document, $accounts[1], $withholding - $amount);
+        }
+        if ($tax > 0) {
+            $this->post($document, $definition['sales_tax_account'], -$tax);
+        }
+        if ($withholding > 0) {
+            $this->post($document, $definition['withholding_account'], -$withholding);
+        }
     }
 
     public function cancel(Document $document): void
@@ -32,6 +42,16 @@ final class GeneralLedger implements DocumentPosting
         foreach ($entries as $entry) {
             $this->post($document, $entry->account, -$entry->amount_cents, $entry->id);
         }
+    }
+
+    public function postPair(Document $document, string $debit, string $credit, int $amount): void
+    {
+        if ($amount === 0) {
+            return;
+        }
+
+        $this->post($document, $debit, $amount);
+        $this->post($document, $credit, -$amount);
     }
 
     public function entries(): LengthAwarePaginator

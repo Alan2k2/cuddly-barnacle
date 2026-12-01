@@ -2,7 +2,7 @@
   "all": {"label": "All industries", "modules": []},
   "retail": {"label": "Retail and wholesale", "modules": ["Point of Sale", "Sales", "Inventory", "Procurement", "Finance"]},
   "manufacturing": {"label": "Manufacturing", "modules": ["Manufacturing", "Inventory", "Procurement", "Quality", "Fixed Assets"]},
-  "services": {"label": "Professional and field services", "modules": ["Projects", "CRM", "Sales", "Support", "People"]},
+  "services": {"label": "Professional and field services", "modules": ["Projects", "CRM", "Sales", "Support", "People", "Payroll"]},
   "healthcare": {"label": "Healthcare", "modules": ["Healthcare", "People", "Inventory", "Finance"]},
   "education": {"label": "Education", "modules": ["Education", "People", "Finance", "Support"]},
   "hospitality": {"label": "Hospitality", "modules": ["Hospitality", "Point of Sale", "Inventory", "Support"]},

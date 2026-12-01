@@ -10,6 +10,6 @@ class Document extends Model
 
     protected function casts(): array
     {
-        return ['custom_data' => 'array', 'docstatus' => 'integer'];
+        return ['custom_data' => 'array', 'posting_data' => 'array', 'docstatus' => 'integer'];
     }
 }

@@ -18,7 +18,7 @@ final class DocumentInput
             $rules["custom_data.{$key}"] = [
                 $field['required'] ? 'required' : 'nullable',
                 ...match ($field['type']) {
-                    'integer' => ['integer', 'min:1', 'max:100000000000'],
+                    'integer' => ['integer', 'min:'.($field['min'] ?? 1), 'max:'.($field['max'] ?? 100000000000)],
                     'date' => ['date_format:Y-m-d'],
                     'choice' => ['string', Rule::in($field['options'])],
                     'code' => ['string', 'max:64', 'regex:/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/'],
@@ -33,9 +33,21 @@ final class DocumentInput
             $rules["custom_data.{$end}"][] = "{$comparison}:custom_data.{$start}";
         }
 
-        if (isset($definition['account_fields'])) {
-            [$debit, $credit] = $definition['account_fields'];
-            $rules["custom_data.{$credit}"][] = "different:custom_data.{$debit}";
+        foreach ($definition['at_most_fields'] ?? [] as $field => $limit) {
+            $rules["custom_data.{$field}"][] = "lte:custom_data.{$limit}";
+        }
+
+        // Normalize identifiers before comparing code fields, including case-only variants.
+        foreach ($definition['fields'] as $key => $field) {
+            if ($field['type'] === 'code' && is_string($input['custom_data'][$key] ?? null)) {
+                $input['custom_data'][$key] = strtoupper($input['custom_data'][$key]);
+            }
+        }
+
+        $distinct = $definition['distinct_fields'] ?? $definition['account_fields'] ?? null;
+        if ($distinct !== null) {
+            [$first, $second] = $distinct;
+            $rules["custom_data.{$second}"][] = "different:custom_data.{$first}";
         }
 
         $data = Validator::make($input, $rules)->validate();
@@ -45,9 +57,6 @@ final class DocumentInput
                 $data['custom_data'][$key] = (int) $data['custom_data'][$key];
             }
 
-            if ($field['type'] === 'code' && isset($data['custom_data'][$key])) {
-                $data['custom_data'][$key] = strtoupper($data['custom_data'][$key]);
-            }
         }
 
         return $data;

@@ -596,6 +596,17 @@ class _WorkspaceState extends State<Workspace> {
                     item['number'],
                     for (final entry in (item['custom_data'] as Json).entries)
                       '${types[type]?['fields']?[entry.key]?['label'] ?? entry.key}: ${entry.value}',
+                    if (item['posting_data'] case final Json posting)
+                      for (final entry in posting.entries)
+                        switch (entry.key) {
+                          'expected_cash_cents' =>
+                            'Expected cash: ${money(entry.value as int)}',
+                          'counted_cash_cents' =>
+                            'Counted cash: ${money(entry.value as int)}',
+                          'variance_cents' =>
+                            'Variance: ${entry.value < 0 ? '−' : ''}${money(entry.value as int)}',
+                          _ => '${entry.key}: ${entry.value}',
+                        },
                   ].join('\n'),
                 ),
                 actions: [
@@ -762,8 +773,10 @@ class _DocumentEditorState extends State<DocumentEditor> {
         }
         if (type == 'integer') {
           final number = int.tryParse(input);
-          if (number == null || number < 1 || number > 100000000000) {
-            return 'Enter a whole number from 1 to 100,000,000,000.';
+          final minimum = field['min'] as int? ?? 1;
+          final maximum = field['max'] as int? ?? 100000000000;
+          if (number == null || number < minimum || number > maximum) {
+            return 'Enter a whole number from $minimum to $maximum.';
           }
         }
         return null;
@@ -810,9 +823,10 @@ class _DocumentEditorState extends State<DocumentEditor> {
             'title': title.text.trim(),
             'custom_data': {
               for (final field in controllers.entries)
-                field.key: fields[field.key]['type'] == 'integer'
-                    ? int.parse(field.value.text.trim())
-                    : field.value.text.trim(),
+                if (field.value.text.trim().isNotEmpty)
+                  field.key: fields[field.key]['type'] == 'integer'
+                      ? int.parse(field.value.text.trim())
+                      : field.value.text.trim(),
             },
           });
         },

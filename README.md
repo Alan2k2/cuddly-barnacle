@@ -6,13 +6,14 @@ Atlas ERP is a Laravel 13 and MySQL 8 application with a Flutter web workspace. 
 
 | Module | Available workflows |
 | --- | --- |
-| Finance and sales | Sales invoices, partial customer payments with overpayment protection, journal vouchers, general ledger, a trial balance, and posting reversals. |
+| Finance and sales | Sales invoices with optional sales tax, partial customer and supplier payments with overpayment protection, journal vouchers, general ledger, trial balance, and posting reversals. |
 | CRM and sales planning | Lead → opportunity → quotation → sales order. |
-| Procurement and inventory | Single-item purchase orders, partial receipts, warehouse balances, stock issues, and reversals. |
-| Manufacturing | Single-component bill of materials → work order → production runs with planned-quantity limits. |
-| Point of sale | Register shifts and cash sales with ledger posting. |
+| Procurement and inventory | Single-item purchase orders, partial receipts, supplier bills, warehouse balances, transfers, stock issues, and reversals. |
+| Manufacturing | Single-component bill of materials → work order → production runs with planned-quantity limits and optional component consumption and finished-goods receipts. |
+| Point of sale | Register shifts, cash sales, closing counts, and ledger posting for cash variances. |
 | Projects and people | Projects, tasks, timesheets, employee records, training, and overlapping-leave checks. |
-| Fixed assets, quality, and support | Asset maintenance, inspections and corrective actions, tickets and resolutions. |
+| Payroll | Gross pay and manual withholding entries, non-overlapping pay periods, and take-home payments. |
+| Fixed assets, quality, and support | Cash asset capitalization, periodic depreciation capped at cost less salvage, maintenance, inspections, corrective actions, tickets, and resolutions. |
 | Healthcare | External patient references and appointment records. |
 | Education | Students, courses, and enrollment with duplicate prevention. |
 | Hospitality | Rooms and bookings with guest-capacity and date-overlap checks. Checkout may coincide with the next check-in. |
@@ -23,7 +24,7 @@ Atlas ERP is a Laravel 13 and MySQL 8 application with a Flutter web workspace. 
 
 Drafts are editable. Submission assigns linked records an immutable lifecycle and requires the linked records to be submitted. Cancel active dependent records before cancelling a parent. The web form includes date and option fields, and a searchable picker for submitted linked records. Older drafts of upgraded document types can be edited to supply the new fields.
 
-Current limits include a single workspace key, whole-unit inventory, two-decimal currency amounts, and a shared chart of accounts. CRM sales orders and invoices are separate. Manufacturing records track output without issuing components or valuing stock. POS supports individual cash sale postings without cart checkout or shift reconciliation. Payroll, tax, depreciation, inventory valuation, multi-company access controls, and specialized regulatory workflows remain outside the current implementation. Use synthetic data, especially for employee and patient references.
+Current limits include a single workspace key, whole-unit inventory, two-decimal currency amounts, and a shared chart of accounts. CRM sales orders and invoices are separate. Purchasing expenses supplier bills and tracks stock quantities independently of inventory valuation. Manufacturing supports a single component per bill of materials. POS supports individual cash sales and drawer reconciliation. Payroll uses entered gross pay and withholding amounts, and depreciation uses manually entered period charges. Sales tax is a manually entered single rate. Statutory payroll and tax rules, automated depreciation schedules, inventory valuation, multi-company access controls, and specialized regulatory workflows remain open. Use synthetic data, especially for employee and patient references.
 
 ## Installation wizard
 
@@ -48,7 +49,7 @@ The trial balance shows lifetime net debit or credit by account, including rever
 
 ## Verify
 
-- Backend with PHP 8.5, from `backend`: `composer install`, copy `.env.example` to `.env`, then `php artisan test`. The feature suite checks authentication, invalid inputs, status transitions, immutable submitted documents, balanced postings, partial receipts, stock guards, booking conflicts, duplicate enrollment, payment limits, profile setup, trial balances, journal vouchers, and reversals. PHPUnit uses SQLite in memory.
+- Backend with PHP 8.5, from `backend`: `composer install`, copy `.env.example` to `.env`, then `php artisan test`. The feature suite checks authentication, invalid inputs, status transitions, immutable submitted documents, balanced postings, partial receipts, stock guards, booking conflicts, duplicate enrollment, payment limits, profile setup, financial reports, payroll, asset depreciation, stock transfers, manufacturing, POS cash counts, and reversals. PHPUnit uses SQLite in memory.
 - Frontend, from `frontend`: `flutter pub get --enforce-lockfile`, `flutter analyze`, and `flutter build web --release`.
 
 ## Deploy

@@ -5,6 +5,7 @@ $reference = ['reference' => ['label' => 'Reference', 'type' => 'text', 'require
 $field = static fn (string $label, string $type = 'text'): array => [
     'label' => $label, 'type' => $type, 'required' => true,
 ];
+$amount = static fn (string $label, int $minimum = 1): array => $field($label, 'integer') + ['min' => $minimum];
 $link = static fn (string $label, string $target): array => $field($label, 'code') + ['target' => $target];
 $choice = static fn (string $label, array $options): array => $field($label, 'choice') + ['options' => $options];
 $type = static fn (string $module, string $label, string $prefix, array $fields, array $rules = []): array => [
@@ -16,11 +17,18 @@ $postingAccounts = [
     '1100 Accounts Receivable',
     '1200 Inventory',
     '1500 Fixed Assets',
+    '1590 Accumulated Depreciation',
     '2000 Accounts Payable',
+    '2100 Sales Tax Payable',
+    '2200 Payroll Payable',
+    '2210 Payroll Withholdings Payable',
     '3000 Owner Equity',
     '4000 Sales Revenue',
     '5000 Cost of Goods Sold',
     '6000 Operating Expenses',
+    '6100 Payroll Expense',
+    '6200 Depreciation Expense',
+    '6900 Cash Over and Short',
 ];
 
 $stock = [
@@ -40,9 +48,12 @@ return [
             'module' => 'Sales', 'label' => 'Sales Invoice', 'prefix' => 'INV',
             'fields' => [
                 'customer' => ['label' => 'Customer', 'type' => 'text', 'required' => true],
-                'amount_cents' => ['label' => 'Amount (cents)', 'type' => 'integer', 'required' => true],
+                'amount_cents' => $amount('Subtotal (cents)'),
+                'tax_bps' => ['label' => 'Tax rate (basis points, 1800 = 18%)', 'type' => 'integer',
+                    'required' => false, 'min' => 0, 'max' => 10000],
             ],
             'accounts' => ['1100 Accounts Receivable', '4000 Sales Revenue'],
+            'sales_tax_account' => '2100 Sales Tax Payable',
         ],
         'customer-payment' => $type('Finance', 'Customer Payment', 'PAY', [
             'invoice' => $link('Sales invoice number', 'sales-invoice'),
@@ -50,7 +61,8 @@ return [
             'received_on' => $field('Payment date', 'date'),
             'reference' => $field('Payment reference'),
         ], ['accounts' => ['1000 Cash', '1100 Accounts Receivable'],
-            'quantity_limit' => ['invoice', 'amount_cents', 'amount_cents']]),
+            'quantity_limit' => ['invoice', 'amount_cents', 'amount_cents'],
+            'limit_account' => '1100 Accounts Receivable']),
         'journal-voucher' => $type('Finance', 'Journal Voucher', 'JV', [
             'debit_account' => $choice('Debit account', $postingAccounts),
             'credit_account' => $choice('Credit account', $postingAccounts),
@@ -83,15 +95,33 @@ return [
             ...$stock,
         ]],
         'purchase-receipt' => ['module' => 'Procurement', 'label' => 'Purchase Receipt', 'prefix' => 'GRN', 'fields' => [
-            'order_number' => ['label' => 'Submitted purchase order number', 'type' => 'code', 'required' => true],
+            'order_number' => $link('Purchase order number', 'purchase-order'),
             'quantity' => $stock['quantity'],
         ]],
+        'supplier-invoice' => $type('Procurement', 'Supplier Invoice', 'PIN', [
+            'receipt' => $link('Purchase receipt number', 'purchase-receipt'),
+            'invoice_reference' => $field('Supplier invoice reference'),
+            'invoiced_on' => $field('Invoice date', 'date'),
+            'amount_cents' => $amount('Bill amount (cents)'),
+        ], ['accounts' => ['6000 Operating Expenses', '2000 Accounts Payable'], 'unique_links' => ['receipt']]),
+        'supplier-payment' => $type('Finance', 'Supplier Payment', 'SPY', [
+            'invoice' => $link('Supplier invoice number', 'supplier-invoice'),
+            'paid_on' => $field('Payment date', 'date'),
+            'reference' => $field('Payment reference'),
+            'amount_cents' => $amount('Amount paid (cents)'),
+        ], ['accounts' => ['2000 Accounts Payable', '1000 Cash'], 'quantity_limit' => ['invoice', 'amount_cents', 'amount_cents']]),
+        'stock-transfer' => $type('Inventory', 'Stock Transfer', 'STF', [
+            'sku' => $stock['sku'],
+            'from_warehouse' => $field('Source warehouse code', 'code'),
+            'to_warehouse' => $field('Destination warehouse code', 'code'),
+            'quantity' => $stock['quantity'],
+        ], ['distinct_fields' => ['from_warehouse', 'to_warehouse']]),
         'stock-issue' => ['module' => 'Inventory', 'label' => 'Stock Issue', 'prefix' => 'ISS', 'fields' => $stock],
         'bill-of-materials' => $type('Manufacturing', 'Bill of Materials', 'BOM', [
             'finished_sku' => $field('Finished item SKU', 'code'),
             'component_sku' => $field('Component SKU', 'code'),
             'component_qty' => $field('Component units per finished item', 'integer'),
-        ]),
+        ], ['distinct_fields' => ['finished_sku', 'component_sku']]),
         'work-order' => $type('Manufacturing', 'Work Order', 'WO', [
             'bom' => $link('Bill of materials number', 'bill-of-materials'),
             'quantity' => $field('Planned output units', 'integer'),
@@ -101,17 +131,23 @@ return [
             'work_order' => $link('Work order number', 'work-order'),
             'quantity' => $field('Completed units', 'integer'),
             'completed_on' => $field('Completion date', 'date'),
+            'warehouse' => ['label' => 'Warehouse for stock posting (optional)', 'type' => 'code', 'required' => false],
         ], ['quantity_limit' => ['work_order', 'quantity', 'quantity']]),
         'pos-shift' => $type('Point of Sale', 'POS Shift', 'POS', [
             'register' => $field('Register code', 'code'),
             'operator' => $field('Operator'),
             'shift_date' => $field('Shift date', 'date'),
+            'opening_cash_cents' => ['label' => 'Opening float (cents)', 'type' => 'integer', 'min' => 0, 'required' => false],
         ]),
         'pos-sale' => $type('Point of Sale', 'POS Cash Sale', 'PCS', [
             'shift' => $link('POS shift number', 'pos-shift'),
             'item' => $field('Item description'),
             'amount_cents' => $field('Cash received (cents)', 'integer'),
         ], ['accounts' => ['1000 Cash', '4000 Sales Revenue']]),
+        'pos-closing' => $type('Point of Sale', 'POS Shift Closing', 'PCLOSE', [
+            'shift' => $link('POS shift number', 'pos-shift'),
+            'counted_cash_cents' => $amount('Counted cash (cents)', 0),
+        ], ['unique_links' => ['shift']]),
         'project' => $type('Projects', 'Project', 'PRJ', [
             'owner' => $field('Project owner'),
             'starts_on' => $field('Start date', 'date'),
@@ -140,6 +176,23 @@ return [
             'starts_on' => $field('First day', 'date'),
             'ends_on' => $field('Last day', 'date'),
         ], ['date_range' => ['starts_on', 'ends_on'], 'exclusive_by' => 'employee']),
+        'payroll-entry' => $type('Payroll', 'Payroll Entry', 'PRL', [
+            'employee' => $link('Employee number', 'employee'),
+            'period_start' => $field('Period start', 'date'),
+            'period_end' => $field('Period end', 'date'),
+            'amount_cents' => $amount('Gross pay (cents)'),
+            'withholding_cents' => $amount('Total withholding (cents)', 0),
+        ], ['date_range' => ['period_start', 'period_end'], 'exclusive_by' => 'employee',
+            'at_most_fields' => ['withholding_cents' => 'amount_cents'],
+            'accounts' => ['6100 Payroll Expense', '2200 Payroll Payable'],
+            'withholding_account' => '2210 Payroll Withholdings Payable']),
+        'payroll-payment' => $type('Payroll', 'Payroll Payment', 'PYP', [
+            'payroll' => $link('Payroll entry number', 'payroll-entry'),
+            'paid_on' => $field('Payment date', 'date'),
+            'reference' => $field('Payment reference'),
+            'amount_cents' => $amount('Take-home amount paid (cents)'),
+        ], ['accounts' => ['2200 Payroll Payable', '1000 Cash'],
+            'quantity_limit' => ['payroll', 'amount_cents', 'amount_cents'], 'limit_account' => '2200 Payroll Payable']),
         'training-record' => $type('People', 'Training Record', 'TRN', [
             'employee' => $link('Employee number', 'employee'),
             'completed_on' => $field('Completion date', 'date'),
@@ -150,6 +203,21 @@ return [
             'location' => $field('Location'),
             'acquired_on' => $field('Acquisition date', 'date'),
         ]),
+        'asset-capitalization' => $type('Fixed Assets', 'Asset Capitalization', 'CAP', [
+            'asset' => $link('Asset number', 'asset'),
+            'capitalized_on' => $field('Capitalization date', 'date'),
+            'amount_cents' => $amount('Asset cost (cents)'),
+            'salvage_cents' => $amount('Salvage value (cents)', 0),
+        ], ['accounts' => ['1500 Fixed Assets', '1000 Cash'], 'unique_links' => ['asset'],
+            'at_most_fields' => ['salvage_cents' => 'amount_cents']]),
+        'asset-depreciation' => $type('Fixed Assets', 'Asset Depreciation', 'DEP', [
+            'capitalization' => $link('Capitalization number', 'asset-capitalization'),
+            'period_start' => $field('Period start', 'date'),
+            'period_end' => $field('Period end', 'date'),
+            'amount_cents' => $amount('Depreciation expense (cents)'),
+        ], ['accounts' => ['6200 Depreciation Expense', '1590 Accumulated Depreciation'],
+            'date_range' => ['period_start', 'period_end'], 'exclusive_by' => 'capitalization',
+            'quantity_limit' => ['capitalization', 'amount_cents', 'amount_cents'], 'limit_less_field' => 'salvage_cents']),
         'maintenance-job' => $type('Fixed Assets', 'Maintenance Job', 'MNT', [
             'asset' => $link('Asset number', 'asset'),
             'service_on' => $field('Service date', 'date'),

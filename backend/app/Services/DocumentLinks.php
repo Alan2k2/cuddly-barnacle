@@ -43,7 +43,15 @@ class DocumentLinks implements DocumentPosting
 
         if (isset($definition['quantity_limit'])) {
             [$parentKey, $quantityKey, $limitKey] = $definition['quantity_limit'];
-            $limit = $parents[$data[$parentKey]]->custom_data[$limitKey] ?? 0;
+            $parent = $parents[$data[$parentKey]];
+            $limit = $parent->custom_data[$limitKey] ?? 0;
+            if (isset($definition['limit_account'])) {
+                $limit = abs((int) DB::table('ledger_entries')->where('document_id', $parent->id)
+                    ->where('account', $definition['limit_account'])->sum('amount_cents'));
+            }
+            if (isset($definition['limit_less_field'])) {
+                $limit -= $parent->custom_data[$definition['limit_less_field']];
+            }
             $posted = Document::where('type', $document->type)->where('docstatus', 1)
                 ->whereIn('id', DB::table('document_links')
                     ->select('source_id')->where('target_id', $links[$parentKey]['target_id'])->where('field', $parentKey))

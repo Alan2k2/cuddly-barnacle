@@ -11,6 +11,29 @@ class StockPosting implements DocumentPosting
     {
         $data = $document->custom_data;
 
+        if ($document->type === 'stock-transfer') {
+            $this->postBatch($document->id, [
+                [$data['sku'], $data['from_warehouse'], -$data['quantity']],
+                [$data['sku'], $data['to_warehouse'], $data['quantity']],
+            ]);
+
+            return;
+        }
+
+        if ($document->type === 'production-run' && isset($data['warehouse'])) {
+            $order = Document::where('number', $data['work_order'])->firstOrFail();
+            $bom = Document::where('number', $order->custom_data['bom'])->firstOrFail()->custom_data;
+            abort_if($bom['component_sku'] === $bom['finished_sku'], 409, 'The finished item and component must be different.');
+            abort_if($bom['component_qty'] > intdiv(100000000000, $data['quantity']), 409, 'Component consumption exceeds the supported transaction quantity.');
+
+            $this->postBatch($document->id, [
+                [$bom['component_sku'], $data['warehouse'], -($bom['component_qty'] * $data['quantity'])],
+                [$bom['finished_sku'], $data['warehouse'], $data['quantity']],
+            ]);
+
+            return;
+        }
+
         if ($document->type === 'stock-issue') {
             $this->post($document->id, $data['sku'], $data['warehouse'], -$data['quantity']);
 
@@ -47,23 +70,35 @@ class StockPosting implements DocumentPosting
             return;
         }
 
-        $movement = $movements->where('document_id', $document->id)->whereNull('reverses_id')->first();
-        if ($movement === null) {
-            return;
-        }
+        $originals = $movements->where('document_id', $document->id)->whereNull('reverses_id')->get()
+            ->sort(fn ($first, $second) => $this->compareBins([$first->sku, $first->warehouse], [$second->sku, $second->warehouse]));
+        foreach ($originals as $movement) {
+            if ($movement->order_id !== null) {
+                Document::lockForUpdate()->findOrFail($movement->order_id);
+            }
 
-        if ($movement->order_id !== null) {
-            Document::lockForUpdate()->findOrFail($movement->order_id);
+            $this->post(
+                $document->id,
+                $movement->sku,
+                $movement->warehouse,
+                -$movement->quantity,
+                $movement->order_id,
+                $movement->id,
+            );
         }
+    }
 
-        $this->post(
-            $document->id,
-            $movement->sku,
-            $movement->warehouse,
-            -$movement->quantity,
-            $movement->order_id,
-            $movement->id,
-        );
+    private function postBatch(int $documentId, array $movements): void
+    {
+        usort($movements, $this->compareBins(...));
+        foreach ($movements as [$sku, $warehouse, $quantity]) {
+            $this->post($documentId, $sku, $warehouse, $quantity);
+        }
+    }
+
+    private function compareBins(array $first, array $second): int
+    {
+        return strcmp($first[0], $second[0]) ?: strcmp($first[1], $second[1]);
     }
 
     private function post(int $documentId, string $sku, string $warehouse, int $quantity, ?int $orderId = null, ?int $reversesId = null): void
